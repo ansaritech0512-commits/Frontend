@@ -178,9 +178,9 @@
 
     handleForm(form, $('#signupMsg'), async () => {
       const body = {
-        name: $('#name').value,
-        username: $('#username').value,
-        email: $('#email').value,
+        name: $('#name').value.trim(),
+        username: $('#username').value.trim(),
+        email: $('#email').value.trim().toLowerCase(),
         password: $('#password').value,
         confirm: $('#confirm').value,
       };
