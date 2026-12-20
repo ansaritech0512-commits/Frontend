@@ -25,10 +25,13 @@
     setTimeout(() => el.remove(), 4000);
   }
 
+  const API_BASE = 'https://mustak-production.up.railway.app';
+  const WS_BASE = 'wss://mustak-production.up.railway.app';
+
   async function api(path, { method = 'POST', body, useAuth = false } = {}) {
     const headers = { 'Content-Type': 'application/json' };
     if (useAuth && auth.token) headers.Authorization = `Bearer ${auth.token}`;
-    const res = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const res = await fetch(`${API_BASE}/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.error || 'Something went wrong.');
@@ -472,7 +475,7 @@
       show(joinRow, false);
       info.textContent = `Room: ${room} — share this code so others can join.`;
 
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${encodeURIComponent(auth.token)}`);
+      ws = new WebSocket(`${WS_BASE}/ws?token=${encodeURIComponent(auth.token)}`);
       ws.onopen = () => wsSend({ type: 'join', room });
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
