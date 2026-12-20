@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LiveRoom – Home</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-page="home">
+  <canvas id="snow"></canvas>
+  <div class="bg"><span></span><span></span><span></span></div>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="logo"><i>🎥</i> LiveRoom</div>
+    <div class="user" id="userChip"></div>
+  </header>
+
+  <!-- Left menu (hidden until the menu button is clicked) -->
+  <aside id="sidebar" class="sidebar" aria-label="Main menu">
+    <button class="nav active" data-view="home"><b>🏠</b> Home</button>
+    <button class="nav" data-view="live"><b>📡</b> Go to Live Stream</button>
+    <button class="nav" data-view="ai"><b>🤖</b> Talk with AI</button>
+    <a class="nav" href="developer.html"><b>👨‍💻</b> About Developer</a>
+    <a class="nav" href="privacy.html"><b>🔒</b> Privacy Policy</a>
+    <button class="nav" id="openContact"><b>✉️</b> Contact Us</button>
+    <div class="spacer"></div>
+    <button class="nav" id="logoutBtn"><b>🚪</b> Log out</button>
+  </aside>
+  <div id="backdrop" class="backdrop"></div>
+
+  <main>
+    <!-- HOME -->
+    <section id="view-home" class="view">
+      <div class="hero">
+        <h1>Meet anyone, <em>face to face</em></h1>
+        <p>Private live video rooms powered by WebSocket and WebRTC. Drag the ring below to spin it a full 360°.</p>
+        <div class="cta">
+          <button class="btn" data-go="live">📡 Start Live Stream</button>
+          <button class="btn ghost" data-go="ai">🤖 Talk with AI</button>
+        </div>
+      </div>
+
+      <div class="scene" id="scene" aria-label="3D feature ring">
+        <div class="ring" id="ring">
+          <div class="panel"><span class="ico">🎥</span><h3>HD Video</h3><p>Smooth live calls right in your browser.</p></div>
+          <div class="panel"><span class="ico">⚡</span><h3>WebSocket</h3><p>Instant signaling, no lag, no plugins.</p></div>
+          <div class="panel"><span class="ico">🔐</span><h3>Email OTP</h3><p>Every login is approved by a code.</p></div>
+          <div class="panel"><span class="ico">🤖</span><h3>AI Chat</h3><p>Ask anything, any time.</p></div>
+          <div class="panel"><span class="ico">🛡️</span><h3>Private</h3><p>Rate limited and encrypted calls.</p></div>
+          <div class="panel"><span class="ico">📱</span><h3>Any Device</h3><p>Phone, tablet or desktop.</p></div>
+        </div>
+      </div>
+      <p class="drag-tip">Drag to rotate • it keeps turning on its own</p>
+    </section>
+
+    <!-- LIVE STREAM -->
+    <section id="view-live" class="view" hidden>
+      <div class="panel-box">
+        <h2>📡 Live Stream</h2>
+        <div class="join-row" id="joinRow">
+          <div class="field">
+            <label for="roomInput">Room code</label>
+            <input id="roomInput" maxlength="32" placeholder="e.g. team-meeting" autocomplete="off" />
+          </div>
+          <button class="btn small" id="randomRoom" type="button">🎲 Random</button>
+          <button class="btn small" id="joinBtn" type="button">Join room</button>
+        </div>
+        <p class="hint" id="roomInfo">Share the same room code with friends (up to 6 people). Camera and microphone permission is required.</p>
+        <div class="grid" id="videoGrid"></div>
+        <div class="empty" id="callEmpty">You are not in a call yet.</div>
+        <div class="controls" id="callControls" hidden>
+          <button class="ctrl" id="micBtn" title="Mute / unmute">🎤</button>
+          <button class="ctrl" id="camBtn" title="Camera on / off">📷</button>
+          <button class="ctrl leave" id="leaveBtn" title="Leave call">📞 Leave</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI -->
+    <section id="view-ai" class="view" hidden>
+      <div class="panel-box">
+        <h2>🤖 Talk with AI</h2>
+        <div class="chat-log" id="chatLog">
+          <div class="bubble ai">Hi! I'm your AI assistant. Ask me anything.</div>
+        </div>
+        <form class="chat-form" id="chatForm">
+          <input id="chatInput" placeholder="Type your message…" maxlength="2000" autocomplete="off" />
+          <button class="btn" type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Contact modal -->
+  <div class="modal" id="contactModal" hidden>
+    <form class="card" id="contactForm" novalidate>
+      <h1>Contact us</h1>
+      <p class="sub">Send a message to the developer.</p>
+      <div class="field"><label for="cSubject">Subject</label><input id="cSubject" maxlength="120" required /></div>
+      <div class="field"><label for="cMessage">Message</label><textarea id="cMessage" maxlength="3000" required></textarea></div>
+      <p class="msg" id="contactMsg"></p>
+      <button class="btn" type="submit">Send message</button>
+      <div class="links"><a href="#" id="closeContact">Cancel</a></div>
+    </form>
+  </div>
+
+  <div id="toasts"></div>
+  <script src="script.js"></script>
+</body>
+</html>
