@@ -830,7 +830,12 @@ JA.endpoints = {
         Object.assign(f, up.file || up);
       }
       const s = JA.state.settings;
+      let room = 15000;   // keeps the request under the server's 100 KB limit
+      const context = s.history === false ? msgs.slice(0, msgs.indexOf(msg)).filter(m => !m.error && m.content).slice(-20).reverse()
+        .map(m => { const content = m.content.slice(0, Math.max(0, room)); room -= content.length; return { role: m.role, content }; })
+        .filter(m => m.content).reverse() : undefined;
       const res = await streamChat({
+        context,
         chatId: chat.draft ? null : chat.id, assistant: chat.assistant, message: text, model: s.model || undefined,
         replaceFrom: replaced.length && !replaced[0].local ? replaced[0].id : undefined,
         attachments: files.map(f => ({ id: f.id || f._id, url: f.url, name: f.name, type: f.type }))
