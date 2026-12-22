@@ -7,9 +7,9 @@ const here=location.pathname.split('/').pop()||'index.html';
 const NAV=[['Home','index'],['About','about'],['Academics','academics',[['Library','library']]],['Admissions','admissions',[['Apply now','admissions.html#apply']]],['Student Life','student-life'],['Research','research'],['Examination','examination'],['Contact','contact']];
 const url=p=>p.includes('.')?p:p+'.html';
 const link=([n,p])=>`<a href="${url(p)}"${url(p)===here?' class="active" aria-current="page"':''}>${n}</a>`;
-$('#hd').outerHTML=`<div class="top"><span>📍 New Delhi, India · ✉ info@abbasuniversity.ac.in · ☎ +91 98765 43210</span><span>${Object.keys(SOCIAL).map(k=>`<button data-s="${k}">${k}</button>`).join('')}<button id="theme" aria-label="Light or dark theme">🌓</button></span></div>
-<nav><a class="logo" href="index.html">🛡️ <span>Abbas University<small>Learn • Innovate • Excel</small></span></a><button id="burger" aria-label="Menu" aria-expanded="false">☰</button><div id="menu">${NAV.map(x=>x[2]?`<div class="drop">${link(x)}<div>${x[2].map(link).join('')}</div></div>`:link(x)).join('')}<a class="btn" href="portal.html">Student Portal</a></div></nav>`;
-document.body.insertAdjacentHTML('beforeend',`<button id="up" aria-label="Back to top">↑</button><button id="bot" aria-label="Open assistant">🤖<span>Hello! How can I help you?</span></button><section id="chat" hidden><header>University assistant <button id="close" aria-label="Close">✕</button></header><div id="log"><p>Hello! Ask about admissions, courses, exams, results, portal, library or contact.</p></div><form id="ask"><input id="q" aria-label="Message" required><button class="btn">Send</button></form></section>`);
+$('#hd').outerHTML=`<div class="top"><span>📍 Student project, not the official VIT site</span><span>${Object.keys(SOCIAL).map(k=>`<button data-s="${k}">${k}</button>`).join('')}<button id="theme" aria-label="Light or dark theme">🌓</button></span></div>
+<nav><a class="logo" href="index.html">🛡️ <span>VIT<small>Learn • Innovate • Excel</small></span></a><button id="burger" aria-label="Menu" aria-expanded="false">☰</button><div id="menu"><a class="nav" href="index.html#home">🎓 VIT home</a><a class="nav" href="index.html#live">📡 Go to Live Stream</a><a class="nav" href="about.html">ℹ️ About VIT</a><a class="nav" href="academics.html">📖 Academics</a><a class="nav" href="library.html">📚 Library</a><a class="nav" href="admissions.html">📝 Admissions</a><a class="nav" href="student-life.html">🎉 Student Life</a><a class="nav" href="research.html">🔬 Research</a><a class="nav" href="examination.html">📅 Examination</a><a class="nav" href="portal.html">👥 Student Portal</a><a class="nav" href="login.html">🔑 Log in</a><a class="nav" href="signup.html">🆕 Sign up</a><a class="nav" href="developer.html">👨‍💻 About Developer</a><a class="nav" href="privacy.html">🔒 Privacy Policy</a><a class="nav" href="https://aamir133667.github.io/aamir786/">🦧 Resume</a><a class="nav" href="https://vit.ac.in">🌐 Official VIT site</a><a class="nav" href="index.html#contact">✉️ Contact Us</a></div></nav>`;
+document.body.insertAdjacentHTML('beforeend','<button id="up" aria-label="Back to top">↑</button>');
 $('#burger').onclick=e=>e.currentTarget.setAttribute('aria-expanded',$('#menu').classList.toggle('open'));
 $$('[data-s]').forEach(b=>b.onclick=()=>SOCIAL[b.dataset.s]?open(SOCIAL[b.dataset.s],'_blank','noopener'):toast(b.dataset.s+' link is not set up yet'));
 const store={get:()=>{try{return localStorage.getItem('au_theme')}catch{return null}},set:v=>{try{localStorage.setItem('au_theme',v)}catch{}}};
@@ -17,15 +17,6 @@ document.body.classList.toggle('dark',store.get()==='dark');
 $('#theme').onclick=()=>store.set(document.body.classList.toggle('dark')?'dark':'light');
 addEventListener('scroll',()=>$('#up').classList.toggle('show',scrollY>300));
 $('#up').onclick=()=>scrollTo({top:0,behavior:'smooth'});
-$('#bot').onclick=()=>{$('#chat').hidden=false;$('#q').focus()};
-$('#close').onclick=()=>$('#chat').hidden=true;
-const FAQ=[[/admi|apply/i,'See the Admissions page to apply.'],[/course|program/i,'BCA, MCA, BBA, MBA, B.Tech, B.Sc and M.Sc are on the Academics page.'],[/result|exam/i,'Schedules and results are on the Examination page.'],[/portal|login/i,'Open Student Portal from the menu.'],[/library|book/i,'Visit the Library page.'],[/contact|phone|mail/i,'info@abbasuniversity.ac.in, +91 98765 43210']];
-const say=(t,c='')=>{const p=document.createElement('p');p.className=c;p.textContent=t;$('#log').append(p);p.scrollIntoView();return p};
-$('#ask').onsubmit=async e=>{e.preventDefault();const text=$('#q').value.trim();if(!text)return;$('#q').value='';say(text,'me');const out=say('Thinking…');
- let token;try{token=localStorage.getItem('vc_token')}catch{}
- const local=(FAQ.find(f=>f[0].test(text))||[,'Please log in through Student Portal for full AI answers.'])[1];
- if(!token){out.textContent=local;return}
- try{const r=await fetch(API+'/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({message:text,history:[]})});if(!r.ok)throw 0;out.textContent=(await r.json()).reply||local}catch{out.textContent=local}};
 $$('form.demo').forEach(f=>f.onsubmit=e=>{e.preventDefault();toast('Demo form: nothing was sent. A backend is needed.');f.reset()});
 const slides=$$('.slide');let n=0;const go=d=>{slides[n].classList.remove('on');n=(n+d+slides.length)%slides.length;slides[n].classList.add('on')};
 if(slides.length){$('#prev').onclick=()=>go(-1);$('#next').onclick=()=>go(1);if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(go,6000,1);$('#tour').onclick=()=>{let i=0;go(1);const t=setInterval(()=>{go(1);if(++i>3)clearInterval(t)},2000);toast('Photo tour started')}}
