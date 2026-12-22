@@ -68,3 +68,25 @@ html[data-chat-theme]:not([data-chat-theme="none"]) .log .empty { color: var(--t
 .chat-swatch { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 10px; background: var(--t-bg, var(--hover)); }
 .chat-swatch i { display: block; width: 62%; height: 16px; border-radius: 9px; background: var(--t-other, var(--card)); }
 .chat-swatch i:last-child { align-self: flex-end; background: var(--t-mine, var(--primary)); }
+
+/* ===== profile links, reactions, story likes ===== */
+.avatar.tap { cursor: pointer; }
+a.who.plain { color: var(--text); }
+.user-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .5rem; max-width: 460px !important; }
+.user-card .row { justify-content: center; }
+.holdable { -webkit-touch-callout: none; }
+@media (pointer: coarse) { .holdable { user-select: none; -webkit-user-select: none; } }
+.react-bar { position: fixed; z-index: 60; display: flex; gap: 2px; padding: .3rem; border-radius: 30px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.35); animation: enter .15s; max-width: calc(100vw - 16px); }
+.react-bar button { width: 42px; height: 42px; border-radius: 50%; font-size: 1.4rem; }
+.react-bar button:hover, .react-bar button.on { background: var(--hover); }
+.chips-row { display: flex; gap: 4px; margin-top: -8px; position: relative; }
+.chips-row:empty { display: none; }
+.chip { padding: 1px 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: .85rem; }
+.chip.mine { border-color: var(--primary); }
+.story-social { padding: 0 .8rem; display: flex; flex-direction: column; gap: .4rem; }
+.story-comments { max-height: 22dvh; overflow-y: auto; display: flex; flex-direction: column; gap: .3rem; }
+.story-comments p { display: flex; gap: .5rem; align-items: center; overflow-wrap: anywhere; }
+.story-comments a { color: #c4b5fd; font-weight: 600; }
+.story-social form { display: flex; gap: .4rem; align-items: center; }
+.story-social .field { flex: 1; min-width: 0; background: #111827; color: #fff; border-color: #374151; }
+.like { min-width: 56px; min-height: 44px; color: #fff; }
