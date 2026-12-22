@@ -90,3 +90,15 @@ a.who.plain { color: var(--text); }
 .story-social form { display: flex; gap: .4rem; align-items: center; }
 .story-social .field { flex: 1; min-width: 0; background: #111827; color: #fff; border-color: #374151; }
 .like { min-width: 56px; min-height: 44px; color: #fff; }
+
+/* ===== AI assistant ===== */
+.tap-sound { position: absolute; top: 45%; z-index: 2; }
+.auto-tag { display: block; font-size: .72rem; opacity: .8; color: inherit; }
+.assistant-call { position: fixed; inset: 0; z-index: 70; background: #050816; color: #f8fafc; display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 1.5rem 1rem calc(1rem + env(safe-area-inset-bottom)); --muted: #a5b0c8; --text: #f8fafc; }
+.assist-log { flex: 1; min-height: 0; width: min(520px, 100%); overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; }
+.assist-log p { padding: .6rem .8rem; border-radius: 14px; max-width: 85%; overflow-wrap: anywhere; }
+.assist-log .bot { background: #111a35; align-self: flex-start; }
+.assist-log .me { background: #7c3aed; align-self: flex-end; }
+.assistant-call form { display: flex; gap: .4rem; width: min(520px, 100%); }
+.assistant-call .field { flex: 1; min-width: 0; background: #111827; color: #fff; border-color: #374151; }
+.assistant-call .btn.outline { color: #c4b5fd; }
