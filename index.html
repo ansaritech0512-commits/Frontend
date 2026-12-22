@@ -96,18 +96,33 @@
     </section>
   </main>
 
-  <!-- Contact modal -->
-  <div class="modal" id="contactModal" hidden>
-    <form class="card" id="contactForm" novalidate>
-      <h1>Contact us</h1>
-      <p class="sub">Send a message to the developer.</p>
-      <div class="field"><label for="cSubject">Subject</label><input id="cSubject" maxlength="120" required /></div>
-      <div class="field"><label for="cMessage">Message</label><textarea id="cMessage" maxlength="3000" required></textarea></div>
-      <p class="msg" id="contactMsg"></p>
-      <button class="btn" type="submit">Send message</button>
-      <div class="links"><a href="https://ig.me/m/aamir.86043" id="closeContact">Cancel</a></div>
-    </form>
-  </div>
+<!-- Contact modal -->
+<div class="modal" id="contactModal" hidden>
+  <form class="card" id="contactForm" novalidate>
+    <h1>Contact us</h1>
+    <p class="sub">Send a message to the developer.</p>
+
+    <div class="field">
+      <label for="cSubject">Subject</label>
+      <input id="cSubject" maxlength="120" required />
+    </div>
+
+    <div class="field">
+      <label for="cMessage">Message</label>
+      <textarea id="cMessage" maxlength="3000" required></textarea>
+    </div>
+
+    <p class="msg" id="contactMsg"></p>
+
+    <button class="btn" type="submit">
+      Send via Instagram
+    </button>
+
+    <div class="links">
+      <button type="button" id="closeContact">Cancel</button>
+    </div>
+  </form>
+</div>
 
   <div id="toasts"></div>
   <script src="script.js"></script>
