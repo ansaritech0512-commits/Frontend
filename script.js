@@ -237,22 +237,21 @@
 
   /* ---------- home ---------- */
   async function initHome() {
-    // Guard: not logged in -> login page
-    if (!auth.token) return location.replace('login.html');
-    let me;
-    try {
-      me = (await api('/me', { method: 'GET', useAuth: true })).user;
-    } catch {
-      auth.token = null;
-      return location.replace('login.html');
-    }
-    $('#userChip').textContent = `Hi, ${me.name.split(' ')[0]} 👋`;
-
     initMenu();
-    initRing();
     initContact();
-    initAi();
-    initCall(me);
+    let me = null;
+    if (auth.token) {
+      try { me = (await api('/me', { method: 'GET', useAuth: true })).user; } catch { auth.token = null; }
+    }
+    if (me) {
+      $('#userChip').textContent = `Hi, ${me.name.split(' ')[0]} 👋`;
+      $('#logoutBtn').hidden = false;
+      if (typeof initCall === 'function') initCall(me);
+      else $('#roomInfo').textContent = 'Video calling is not connected yet: the call code is missing from script.js.';
+    } else {
+      $('#needLogin').hidden = false;
+      $('#joinRow').hidden = true;
+    }
   }
 
   /* menu + views */
@@ -268,70 +267,22 @@
     backdrop.addEventListener('click', () => setOpen(false));
     addEventListener('keydown', (e) => e.key === 'Escape' && setOpen(false));
 
-    const views = ['home', 'live', 'ai'];
-    function showView(name) {
-      views.forEach((v) => show($(`#view-${v}`), v === name));
-      $$('.sidebar .nav[data-view]').forEach((n) => n.classList.toggle('active', n.dataset.view === name));
+    function route() {
+      const live = location.hash === '#live';
+      show($('#view-home'), !live);
+      show($('#view-live'), live);
       setOpen(false);
-      scrollTo({ top: 0 });
+      if (location.hash === '#contact') $('#contact').scrollIntoView();
+      else scrollTo(0, 0);
     }
-    $$('[data-view]').forEach((n) => n.addEventListener('click', () => showView(n.dataset.view)));
-    $$('[data-go]').forEach((n) => n.addEventListener('click', () => showView(n.dataset.go)));
+    addEventListener('hashchange', route);
+    $$('.sidebar a').forEach((n) => n.addEventListener('click', () => setOpen(false)));
+    route();
 
     $('#logoutBtn').addEventListener('click', () => {
       auth.token = null;
       location.replace('login.html');
     });
-  }
-
-  /* 3D ring: auto-rotates and can be dragged through a full 360 degrees */
-  function initRing() {
-    const scene = $('#scene'), ring = $('#ring');
-    const panels = $$('.panel', ring);
-    const step = 360 / panels.length;
-    const BASE_SPEED = 0.25;
-    let angle = 0, tilt = -8, speed = BASE_SPEED, dragging = false, lastX = 0, lastY = 0;
-
-    function layout() {
-      const radius = panels[0].offsetWidth / 2 / Math.tan(Math.PI / panels.length) + 40;
-      panels.forEach((p, i) => (p.style.transform = `rotateY(${i * step}deg) translateZ(${radius}px)`));
-    }
-
-    scene.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      scene.setPointerCapture(e.pointerId);
-      scene.classList.add('grabbing');
-    });
-    scene.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - lastX, dy = e.clientY - lastY;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      angle += dx * 0.5;
-      tilt = clamp(tilt - dy * 0.2, -35, 35);
-      speed = clamp(dx * 0.3, -8, 8);
-    });
-    const stop = () => {
-      dragging = false;
-      scene.classList.remove('grabbing');
-    };
-    scene.addEventListener('pointerup', stop);
-    scene.addEventListener('pointercancel', stop);
-
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function loop() {
-      if (!dragging) {
-        speed += (BASE_SPEED - speed) * 0.02; // glide back to a lazy spin
-        if (!reduce) angle += speed;
-      }
-      ring.style.transform = `rotateX(${tilt}deg) rotateY(${angle}deg)`;
-      requestAnimationFrame(loop);
-    }
-    addEventListener('resize', layout);
-    layout();
-    loop();
   }
 
   /* contact modal */
@@ -367,56 +318,10 @@
 
       const instagramURL = 'https://ig.me/m/aamir.86043';
 
-      setMsg(contactMsg, 'Opening Instagram...', 'ok');
+      setMsg(contactMsg, 'Message copied. Paste it into the Instagram chat.', 'ok');
 
-      window.open(instagramURL, '_blank');
-    });
-  }
-
-  /* ---------- AI chat ---------- */
-  function initAi() {
-    const log = $('#chatLog');
-    const form = $('#chatForm');
-    const input = $('#chatInput');
-    const history = [];
-
-    const add = (text, who) => {
-      const b = document.createElement('div');
-      b.className = `bubble ${who}`;
-      b.textContent = text;
-      log.appendChild(b);
-      log.scrollTop = log.scrollHeight;
-      return b;
-    };
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-
-      const text = input.value.trim();
-      if (!text) return;
-
-      input.value = '';
-      add(text, 'user');
-
-      const thinking = add('Thinking…', 'ai');
-
-      try {
-        const data = await api('/ai', {
-          useAuth: true,
-          body: { message: text, history }
-        });
-
-        thinking.textContent = data.reply || '(no reply)';
-
-        history.push(
-          { role: 'user', content: text },
-          { role: 'assistant', content: thinking.textContent }
-        );
-      } catch (err) {
-        thinking.textContent = `⚠️ ${err.message}`;
-      }
-
-      log.scrollTop = log.scrollHeight;
+      navigator.clipboard?.writeText(`${subject}\n${message}`).catch(() => {});
+      window.open(instagramURL, '_blank', 'noopener');
     });
   }
 
