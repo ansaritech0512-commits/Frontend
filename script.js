@@ -278,6 +278,13 @@
     $$('[data-view]').forEach((n) => n.addEventListener('click', () => showView(n.dataset.view)));
     $$('[data-go]').forEach((n) => n.addEventListener('click', () => showView(n.dataset.go)));
 
+    $$('[data-scroll]').forEach((n) => n.addEventListener('click', () => {
+      showView('home');
+      const t = document.getElementById(n.dataset.scroll);
+      if (t) t.scrollIntoView({ behavior: 'smooth' });
+    }));
+    $$('[data-contact]').forEach((n) => n.addEventListener('click', () => $('#openContact').click()));
+
     $('#logoutBtn').addEventListener('click', () => {
       auth.token = null;
       location.replace('login.html');
@@ -301,11 +308,15 @@
       dragging = true;
       lastX = e.clientX;
       lastY = e.clientY;
-      scene.setPointerCapture(e.pointerId);
       scene.classList.add('grabbing');
     });
     scene.addEventListener('pointermove', (e) => {
       if (!dragging) return;
+      // capture only on a real drag, so a tap still clicks the card
+      if (!scene.hasPointerCapture(e.pointerId)) {
+        if (Math.abs(e.clientX - lastX) < 6) return;
+        scene.setPointerCapture(e.pointerId);
+      }
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -330,6 +341,7 @@
       requestAnimationFrame(loop);
     }
     addEventListener('resize', layout);
+    addEventListener('pointerup', () => (dragging = false));
     layout();
     loop();
   }
