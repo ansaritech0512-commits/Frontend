@@ -6,7 +6,12 @@
   const enc = encodeURIComponent;
   const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-  const face = (user, size = '') => h('span', { class: 'avatar user ' + size },
+  const openProfile = user => { location.hash = '#/user/' + user.id; };
+  /* clicking a person's picture opens their account, unless `plain` is set */
+  const face = (user, size = '', plain = false) => h('span', { class: 'avatar user ' + size + (plain ? '' : ' tap'),
+    ...(!plain && { role: 'link', tabindex: '0', 'aria-label': 'Open profile of ' + (user.name || user.username),
+      onclick: e => { e.preventDefault(); e.stopPropagation(); openProfile(user); },
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); openProfile(user); } } }) },
     user.avatar ? h('img', { src: JA.fileUrl(user.avatar), alt: '' }) : (user.name || user.username || 'U')[0].toUpperCase());
 
   const page = (title, ...body) => JA.pages.page(title, ...body);
@@ -117,7 +122,7 @@
         ? [round('phone', 'Accept', () => accept(), 'ok'), round('close', 'Decline', () => end(true), 'bad')]
         : [round('mic', 'Mute', e => flip('audio', e.currentTarget)), c.video && round('video', 'Camera', e => flip('video', e.currentTarget)), round('phone', 'End', () => end(true), 'bad')]);
       const el = h('div', { class: 'call-screen' + (c.video ? '' : ' voice'), role: 'dialog', 'aria-label': 'Call with ' + c.peer.name },
-        remote, h('div', { class: 'call-who' }, face(c.peer, 'xl'), h('h2', {}, c.peer.name), status), local, bar);
+        remote, h('div', { class: 'call-who' }, face(c.peer, 'xl', true), h('h2', {}, c.peer.name), status), local, bar);
       c.el?.remove();
       Object.assign(c, { el, remote, local, status });
       if (c.stream) local.srcObject = c.stream;
@@ -207,6 +212,81 @@
     return { start, signal, end };
   })();
 
+  /* ------------------------------ themes data ------------------------------ */
+  /* The first ten are written in features.css. The rest are built here:
+     [name, background top, background bottom, accent, my bubble, pattern] */
+  const BASE = [['none', 'Default'], ['sunset', 'Sunset Silk'], ['ocean', 'Deep Ocean'], ['neon', 'Neon City'], ['rose', 'Rose Gold'], ['galaxy', 'Galaxy'],
+    ['forest', 'Emerald Forest'], ['royal', 'Black & Gold'], ['sakura', 'Sakura'], ['aurora', 'Northern Lights'], ['paper', 'Paper Studio']];
+  const EXTRA = [
+    ['Love Letters', '#3b0a24', '#831843', '#f9a8d4', '#ec4899', 'hearts'], ['Cotton Candy', '#fdf2f8', '#dbeafe', '#ec4899', '#db2777', 'bubbles'],
+    ['Starry Night', '#020617', '#1e1b4b', '#fde68a', '#facc15', 'stars'], ['Ice Crystal', '#ecfeff', '#bae6fd', '#0284c7', '#0369a1', 'hexagons'],
+    ['Lava Flow', '#1c0a00', '#7c2d12', '#fb923c', '#ea580c', 'waves'], ['Matrix', '#000000', '#022c13', '#22c55e', '#22c55e', 'grid'],
+    ['Lavender Field', '#f5f3ff', '#ddd6fe', '#7c3aed', '#6d28d9', 'flowers'], ['Mint Fresh', '#f0fdfa', '#99f6e4', '#0d9488', '#0f766e', 'dots'],
+    ['Peach Fuzz', '#fff7ed', '#fed7aa', '#ea580c', '#c2410c', 'rings'], ['Midnight Waves', '#020c1b', '#0a3357', '#38bdf8', '#0ea5e9', 'waves'],
+    ['Cyber Punk', '#14002b', '#3b0764', '#22d3ee', '#06b6d4', 'zigzag'], ['Carbon Fiber', '#0a0a0a', '#262626', '#a3a3a3', '#e5e5e5', 'checker'],
+    ['Honeycomb', '#422006', '#854d0e', '#fde047', '#eab308', 'hexagons'], ['Cherry Pop', '#450a0a', '#991b1b', '#fecaca', '#f87171', 'bubbles'],
+    ['Deep Space', '#000000', '#111827', '#e0e7ff', '#818cf8', 'stars'], ['Spring Garden', '#f7fee7', '#d9f99d', '#65a30d', '#4d7c0f', 'flowers'],
+    ['Royal Velvet', '#1e0538', '#4c1d95', '#e9d5ff', '#c084fc', 'diamonds'], ['Desert Dune', '#fefce8', '#fde68a', '#b45309', '#92400e', 'waves'],
+    ['Blue Print', '#0c2461', '#1e3a8a', '#bfdbfe', '#93c5fd', 'grid'], ['Bubblegum', '#fce7f3', '#f9a8d4', '#be185d', '#9d174d', 'hearts'],
+    ['Autumn Leaves', '#2b1403', '#78350f', '#fbbf24', '#f59e0b', 'leaves'], ['Arctic Snow', '#f8fafc', '#e0f2fe', '#60a5fa', '#2563eb', 'snow'],
+    ['Winter Night', '#0b1326', '#1e3a5f', '#ffffff', '#7dd3fc', 'snow'], ['Jungle', '#052e16', '#166534', '#86efac', '#4ade80', 'leaves'],
+    ['Retro Sunset', '#4a044e', '#be123c', '#fdba74', '#fb923c', 'stripes'], ['Candy Stripes', '#fff1f2', '#ffe4e6', '#f43f5e', '#e11d48', 'stripes'],
+    ['Disco', '#111827', '#312e81', '#f0abfc', '#d946ef', 'confetti'], ['Party Time', '#fffbeb', '#fef3c7', '#db2777', '#7c3aed', 'confetti'],
+    ['Teal Geometry', '#042f2e', '#115e59', '#5eead4', '#2dd4bf', 'triangles'], ['Slate Minimal', '#1e293b', '#334155', '#94a3b8', '#cbd5e1', 'dots'],
+    ['Coral Reef', '#082f49', '#0e7490', '#fda4af', '#fb7185', 'bubbles'], ['Golden Hour', '#7c2d12', '#d97706', '#fef3c7', '#fcd34d', 'rays'],
+    ['Violet Burst', '#2e1065', '#6d28d9', '#ddd6fe', '#a78bfa', 'rays'], ['Sky High', '#e0f2fe', '#7dd3fc', '#ffffff', '#0369a1', 'bubbles'],
+    ['Ruby', '#2a0410', '#881337', '#fda4af', '#f43f5e', 'diamonds'], ['Sapphire', '#030b2e', '#1d4ed8', '#bfdbfe', '#60a5fa', 'diamonds'],
+    ['Emerald Cut', '#022c22', '#047857', '#a7f3d0', '#34d399', 'diamonds'], ['Pastel Triangles', '#eef2ff', '#fae8ff', '#8b5cf6', '#7c3aed', 'triangles'],
+    ['Monochrome', '#fafafa', '#e5e5e5', '#525252', '#171717', 'zigzag'], ['Flag Spirit', '#0b1f3a', '#14532d', '#fdba74', '#f97316', 'rings'],
+    ['Moon Glow', '#111132', '#3b3b6d', '#fef9c3', '#fde68a', 'rings'], ['Chocolate', '#1f0f08', '#5c3317', '#d6a57a', '#c08457', 'checker'],
+    ['Lemon Zest', '#fefce8', '#fef08a', '#ca8a04', '#854d0e', 'checker'], ['Orchid', '#3b0764', '#a21caf', '#f5d0fe', '#e879f9', 'flowers'],
+    ['Electric Blue', '#00061a', '#001f66', '#38bdf8', '#2563eb', 'zigzag'], ['Rainbow Pride', '#1f1147', '#0f3a4a', '#fde047', '#f472b6', 'confetti'],
+    ['Cozy Hearts', '#fff5f5', '#fecdd3', '#e11d48', '#be123c', 'hearts'], ['Zen Bamboo', '#f4f7ec', '#dce8c4', '#4d7c0f', '#3f6212', 'leaves'],
+    ['Stormy Sea', '#0f172a', '#155e75', '#a5f3fc', '#22d3ee', 'stripes'], ['Firefly', '#06130a', '#14301c', '#fef08a', '#a3e635', 'dots']
+  ];
+
+  const svg = (w, h2, body) => `url("data:image/svg+xml,${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h2}'>${body}</svg>`)}") 0 0 repeat`;
+  const PATTERNS = {
+    hearts: c => svg(64, 64, `<path d='M16 24C4 16 8 6 16 12c8-6 12 4 0 12z' fill='${c}'/><path d='M48 56c-9-6-6-13 0-9 6-4 9 3 0 9z' fill='${c}'/>`),
+    stars: c => svg(110, 110, `<path d='M20 8l3 9 9 3-9 3-3 9-3-9-9-3 9-3z' fill='${c}'/><circle cx='75' cy='40' r='1.6' fill='${c}'/><circle cx='45' cy='80' r='1.2' fill='${c}'/><path d='M85 75l2 6 6 2-6 2-2 6-2-6-6-2 6-2z' fill='${c}'/>`),
+    bubbles: c => svg(90, 90, `<g fill='none' stroke='${c}' stroke-width='1.5'><circle cx='20' cy='24' r='14'/><circle cx='66' cy='58' r='20'/><circle cx='62' cy='14' r='6'/><circle cx='18' cy='72' r='8'/></g>`),
+    waves: c => svg(80, 28, `<path d='M0 14q20-14 40 0t40 0' fill='none' stroke='${c}' stroke-width='2'/>`),
+    grid: c => svg(30, 30, `<path d='M30 0H0v30' fill='none' stroke='${c}'/>`),
+    dots: c => svg(26, 26, `<circle cx='13' cy='13' r='2.4' fill='${c}'/>`),
+    rings: c => svg(70, 70, `<g fill='none' stroke='${c}'><circle cx='35' cy='35' r='10'/><circle cx='35' cy='35' r='22'/><circle cx='35' cy='35' r='34'/></g>`),
+    hexagons: c => svg(56, 96, `<path d='M28 0v16L0 32v32l28 16 28-16V32L28 16M28 80v16' fill='none' stroke='${c}' stroke-width='1.5'/>`),
+    zigzag: c => svg(40, 24, `<path d='M0 18L10 6l10 12L30 6l10 12' fill='none' stroke='${c}' stroke-width='2'/>`),
+    checker: c => svg(36, 36, `<path d='M0 0h18v18H0zM18 18h18v18H18z' fill='${c}' opacity='.45'/>`),
+    flowers: c => svg(72, 72, `<g fill='${c}'><circle cx='18' cy='10' r='6'/><circle cx='26' cy='18' r='6'/><circle cx='18' cy='26' r='6'/><circle cx='10' cy='18' r='6'/><circle cx='54' cy='46' r='4'/><circle cx='60' cy='52' r='4'/><circle cx='54' cy='58' r='4'/><circle cx='48' cy='52' r='4'/></g>`),
+    diamonds: c => svg(44, 60, `<path d='M22 4l18 26-18 26L4 30z' fill='none' stroke='${c}' stroke-width='1.5'/>`),
+    leaves: c => svg(80, 80, `<g fill='${c}'><path d='M10 30C10 12 28 8 34 8c0 18-10 26-24 22z'/><path d='M70 48c4 18-10 24-18 26-4-16 4-26 18-26z'/></g>`),
+    snow: c => svg(90, 90, `<g stroke='${c}' stroke-width='1.5'><path d='M20 8v24M8 20h24M12 12l16 16M28 12L12 28'/><path d='M66 52v18M57 61h18M60 55l12 12M72 55L60 67'/></g>`),
+    stripes: c => `repeating-linear-gradient(45deg, ${c} 0 6px, transparent 6px 24px)`,
+    triangles: c => svg(60, 52, `<path d='M15 4l13 22H2zM45 30l13 22H32z' fill='none' stroke='${c}' stroke-width='1.5'/>`),
+    confetti: c => svg(100, 100, `<g stroke-width='5' stroke-linecap='round'><path d='M10 12l8 6M70 80l-8 5' stroke='${c}'/><path d='M55 20l3 10' stroke='#38bdf8'/><path d='M22 66l10-3' stroke='#facc15'/><path d='M84 44l-6-8' stroke='#f472b6'/></g>`),
+    rays: c => `repeating-conic-gradient(from 0deg at 50% 100%, ${c} 0 5deg, transparent 5deg 15deg)`
+  };
+  const dark = hex => { const n = parseInt(hex.slice(1), 16); return (n >> 16) * .299 + ((n >> 8) & 255) * .587 + (n & 255) * .114 < 140; };
+  const slug = name => name.toLowerCase().replace(/[^a-z]+/g, '-');
+  const css = EXTRA.map(([name, top, bottom, accent, mine, pattern]) => {
+    const night = dark(bottom);
+    return `[data-chat-theme="${slug(name)}"]{--t-bg:${PATTERNS[pattern](accent + (night ? '2e' : '38'))},linear-gradient(165deg,${top},${bottom});` +
+      `--t-mine:${mine};--t-mine-text:${dark(mine) ? '#fff' : '#111'};--t-other:${night ? 'rgba(10,12,24,.84)' : '#fff'};--t-other-text:${night ? '#f8fafc' : '#111827'}}`;
+  }).join('\n');
+  document.head.append(h('style', {}, css));
+  const THEMES = [...BASE, ...EXTRA.map(([name]) => [slug(name), name])];
+
+  /* press and hold (phone) or right click (computer) */
+  function onHold(el, fn) {
+    let timer, x, y;
+    const stop = () => clearTimeout(timer);
+    el.addEventListener('pointerdown', e => { if (e.button) return; x = e.clientX; y = e.clientY; stop(); timer = setTimeout(fn, 450); });
+    el.addEventListener('pointermove', e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => el.addEventListener(t, stop));
+    el.addEventListener('contextmenu', e => { e.preventDefault(); stop(); fn(); });
+  }
+  const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
   /* ------------------------------ people chat ------------------------------ */
   const drafts = {};
 
@@ -246,7 +326,7 @@
     loadThreads();
     watch(root, ev => {
       if (ev.type === 'dm') { if (ev.from === userId) open.load(); loadThreads(); }
-      else if ((ev.type === 'dm-delete' || ev.type === 'read') && ev.from === userId) { open.load(); loadThreads(); }
+      else if (['dm-delete', 'read', 'react'].includes(ev.type) && ev.from === userId) { open.load(); loadThreads(); }
       else if (ev.type === 'reconnect') { open?.load(); loadThreads(); }
     });
     return root;
@@ -297,21 +377,53 @@
     };
 
     let drawn = '';
+    const chipBoxes = new Map();
+    const react = (m, emoji) => JA.attempt(api(`/api/dm/message/${enc(m.id)}/react`, { method: 'POST', body: { emoji } })).then(r => r && load());
+    const chips = m => m.reactions.length ? Object.entries(m.reactions.reduce((o, r) => ({ ...o, [r.emoji]: (o[r.emoji] || 0) + 1 }), {}))
+      .map(([emoji, n]) => h('button', { type: 'button', class: 'chip' + (m.reactions.some(r => r.mine && r.emoji === emoji) ? ' mine' : ''),
+        onclick: () => me().pro && react(m, m.reactions.some(r => r.mine && r.emoji === emoji) ? '' : emoji) }, emoji + (n > 1 ? ' ' + n : ''))) : [];
+    const bubbleFor = m => {
+      const bubble = h('div', { class: 'bubble holdable' }, m.file && media(m.file), m.content && h('div', { class: 'text' }, m.content),
+        h('footer', {}, h('time', {}, JA.time(m.createdAt)), m.mine && h('span', { class: 'ticks', title: m.read ? 'Seen' : 'Sent' }, m.read ? '✓✓' : '✓')));
+      onHold(bubble, () => reactionBar(bubble, m.id));
+      return bubble;
+    };
+    let current = [];
+    function reactionBar(anchor, id) {
+      document.querySelector('.react-bar')?.remove();
+      const m = current.find(x => x.id === id);
+      if (!m) return;
+      if (!me().pro) { toast('Message reactions are a Pro feature'); location.hash = '#/pro'; return; }
+      const mine = m.reactions.find(r => r.mine)?.emoji;
+      const bar = h('div', { class: 'react-bar', role: 'menu', 'aria-label': 'React' }, REACTIONS.map(e =>
+        h('button', { type: 'button', class: e === mine ? 'on' : '', 'aria-label': 'React ' + e, onclick: () => { bar.remove(); react(m, e === mine ? '' : e); } }, e)));
+      document.body.append(bar);
+      const r = anchor.getBoundingClientRect();
+      bar.style.left = Math.max(8, Math.min(r.left, innerWidth - bar.offsetWidth - 8)) + 'px';
+      bar.style.top = Math.max(8, r.top - bar.offsetHeight - 6) + 'px';
+      const away = e => { if (!bar.contains(e.target)) { bar.remove(); removeEventListener('pointerdown', away, true); } };
+      setTimeout(() => addEventListener('pointerdown', away, true));
+      addEventListener('hashchange', () => bar.remove(), { once: true });
+    }
     function draw(data) {
+      current = data.messages;
       const u = data.user;
       head.replaceChildren(
         h('a', { class: 'icon-btn only-mobile', href: '#/people', 'aria-label': 'Back to people' }, icon('back')), face(u),
-        h('div', { class: 'who' }, h('h2', {}, u.name), h('small', {}, h('b', { class: u.online ? 'online' : 'offline' }, u.online ? 'Online' : 'Offline'), ' • @' + u.username)),
+        h('a', { class: 'who plain', href: '#/user/' + u.id }, h('h2', {}, u.name), h('small', {}, h('b', { class: u.online ? 'online' : 'offline' }, u.online ? 'Online' : 'Offline'), ' • @' + u.username)),
         iconBtn('phone', 'Voice call', () => Call.start(u, false)), iconBtn('video', 'Video call', () => Call.start(u, true)),
         iconBtn('more', 'More', e => { e.stopPropagation(); JA.menu(e.currentTarget, [[data.blockedByMe ? 'Unblock user' : 'Block user', 'lock', async () => {
           if (await JA.attempt(api(`/api/dm/${enc(userId)}/block`, { method: 'POST', body: { block: !data.blockedByMe } }), data.blockedByMe ? 'Unblocked' : 'Blocked')) load();
         }]]); }));
       const key = JSON.stringify(data.messages.map(m => [m.id, m.read]));
-      if (key === drawn) return;   // do not restart videos that are playing
+      if (key === drawn) {   // only refresh reactions, so playing videos are not restarted
+        data.messages.forEach(m => chipBoxes.get(m.id)?.replaceChildren(...chips(m)));
+        return;
+      }
       drawn = key;
+      chipBoxes.clear();
       log.replaceChildren(...(data.messages.length ? data.messages.map(m => h('article', { class: 'msg ' + (m.mine ? 'mine' : 'ai') },
-        h('div', { class: 'msg-col' }, h('div', { class: 'bubble' }, m.file && media(m.file), m.content && h('div', { class: 'text' }, m.content),
-          h('footer', {}, h('time', {}, JA.time(m.createdAt)), m.mine && h('span', { class: 'ticks', title: m.read ? 'Seen' : 'Sent' }, m.read ? '✓✓' : '✓')))),
+        h('div', { class: 'msg-col' }, bubbleFor(m), (() => { const box = h('div', { class: 'chips-row' }, chips(m)); chipBoxes.set(m.id, box); return box; })()),
         m.mine && iconBtn('trash', 'Delete message', async () => {
           if (await JA.confirmBox('Delete message', 'Delete for both of you?', 'Delete') && await JA.attempt(api('/api/dm/message/' + enc(m.id), { method: 'DELETE' }))) load();
         }, 'dm-del'))) : [h('div', { class: 'empty' }, h('p', {}, 'Say hello 👋'))]));
@@ -372,6 +484,28 @@
     let i = 0, timer;
     const bars = h('div', { class: 'story-bars' }), stage = h('div', { class: 'story-stage' }), info = h('div', { class: 'story-info' });
     const close = () => { clearTimeout(timer); box.remove(); removeEventListener('hashchange', close); };
+    const social = h('div', { class: 'story-social' });
+    const pause = () => { clearTimeout(timer); stage.querySelector('video,audio')?.pause(); };
+
+    async function loadSocial(s) {
+      const r = await api(`/api/stories/${enc(s.id)}/social`).catch(e => { toast(e.message, 'error'); return null; });
+      if (!r || entry.stories[i] !== s) return;
+      const like = h('button', { type: 'button', class: 'like' + (r.liked ? ' on' : ''), 'aria-pressed': String(r.liked), 'aria-label': 'Like', onclick: async () => {
+        like.disabled = true;
+        if (await JA.attempt(api(`/api/stories/${enc(s.id)}/like`, { method: 'POST', body: { like: !r.liked } }))) loadSocial(s);
+      } }, (r.liked ? '❤️ ' : '🤍 ') + r.likes);
+      const input = h('input', { class: 'field', maxlength: 300, placeholder: 'Add a comment…', 'aria-label': 'Comment', onfocus: pause });
+      const person = (u, text) => h('p', {}, face(u, 'sm'), h('span', {}, h('a', { href: '#/user/' + u.id }, u.name), text ? ' ' + text : ''));
+      social.replaceChildren(
+        h('div', { class: 'story-comments' }, r.likedBy.map(u => person(u, 'liked your story')), r.comments.map(c => person(c.user, c.text))),
+        h('form', { onsubmit: async e => {
+          e.preventDefault();
+          const text = input.value.trim();
+          if (!text) return;
+          input.value = '';
+          if (await JA.attempt(api(`/api/stories/${enc(s.id)}/comment`, { method: 'POST', body: { text } }))) loadSocial(s); else input.value = text;
+        } }, like, input, h('button', { class: 'btn small primary', type: 'submit' }, 'Send')));
+    }
     const go = step => { i += step; if (i < 0) i = 0; i >= entry.stories.length ? close() : show(); };
     const box = h('div', { class: 'story-view', role: 'dialog', 'aria-label': 'Story' }, bars,
       h('header', {}, face(entry.user, 'sm'), info,
@@ -381,7 +515,7 @@
           if (await JA.confirmBox('Delete story', 'Remove this story?', 'Delete') && await JA.attempt(api('/api/stories/' + enc(s.id), { method: 'DELETE' }), 'Story removed')) close();
         }),
         iconBtn('close', 'Close', close)),
-      stage,
+      stage, social,
       h('div', { class: 'story-nav' }, iconBtn('back', 'Previous', () => go(-1)), iconBtn('right', 'Next', () => go(1))));
     function show() {
       clearTimeout(timer);
@@ -395,6 +529,8 @@
       else if (/^(video|audio)\//.test(s.type)) body = h(s.type.startsWith('video/') ? 'video' : 'audio', { src, controls: true, autoplay: true, playsinline: true, onended: () => go(1) });
       else body = h('a', { class: 'btn outline', href: src, download: s.name }, icon('file'), s.name);
       stage.replaceChildren(body, s.caption ? h('p', { class: 'story-caption' }, s.caption) : '');
+      social.replaceChildren();
+      loadSocial(s);
     }
     addEventListener('hashchange', close);
     document.body.append(box);
@@ -421,7 +557,7 @@
     const root = page('Just AI Pro', main, adminBox);
 
     const load = () => api('/api/pro').then(p => {
-      const features = h('ul', { class: 'pro-list' }, h('li', {}, '🎨 Designer chat themes'), h('li', {}, '🤖 OpenAI Bot in AI chat'));
+      const features = h('ul', { class: 'pro-list' }, h('li', {}, `🎨 ${THEMES.length - 1} designer chat themes`), h('li', {}, '😍 Hold a message to react (People chat)'), h('li', {}, '🤖 OpenAI Bot in AI chat'));
       if (p.pro) return main.replaceChildren(h('h3', {}, '✅ Pro is active'), h('p', {}, 'Valid till ' + JA.date(p.proUntil)), features,
         h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/settings/appearance' }, 'Choose a theme'), h('button', { class: 'btn outline', onclick: () => JA.sidebar.newChat('openai') }, 'Chat with OpenAI Bot')));
       const utr = h('input', { class: 'field', placeholder: 'UPI transaction ID (UTR)', 'aria-label': 'UPI transaction ID', maxlength: 40 });
@@ -472,10 +608,25 @@
     return root;
   }
 
-  /* ----------------------------- designer themes --------------------------- */
-  const THEMES = [['none', 'Default'], ['sunset', 'Sunset Silk'], ['ocean', 'Deep Ocean'], ['neon', 'Neon City'], ['rose', 'Rose Gold'], ['galaxy', 'Galaxy'],
-    ['forest', 'Emerald Forest'], ['royal', 'Black & Gold'], ['sakura', 'Sakura'], ['aurora', 'Northern Lights'], ['paper', 'Paper Studio']];
+  /* ------------------------------ any profile ------------------------------ */
+  function userPage(id) {
+    const box = h('div', { class: 'card user-card' }, JA.skeleton(3));
+    const root = page('Profile', box);
+    Promise.all([api('/api/users/' + enc(id || '')), api('/api/stories').catch(() => ({ people: [] }))]).then(([r, st]) => {
+      const u = r.user, mine = st.people.find(p => p.user.id === u.id);
+      box.replaceChildren(...[face(u, 'xl', true), h('h3', {}, u.name, u.pro ? ' ⭐' : ''), h('p', { class: 'muted' }, '@' + u.username),
+        !u.me && h('p', { class: u.online ? 'online' : 'offline' }, u.online ? '● Online' : '● Offline'),
+        u.bio && h('p', {}, u.bio), u.createdAt && h('p', { class: 'muted small' }, 'Member since ' + JA.date(u.createdAt)),
+        h('div', { class: 'row' }, u.me ? h('a', { class: 'btn primary', href: '#/settings/profile' }, 'Edit profile') : [
+          h('a', { class: 'btn primary', href: '#/people/' + u.id }, icon('chat'), 'Message'),
+          h('button', { class: 'btn ghost', onclick: () => Call.start(u, false) }, icon('phone'), 'Call'),
+          h('button', { class: 'btn ghost', onclick: () => Call.start(u, true) }, icon('video'), 'Video')],
+          mine && h('button', { class: 'btn outline', onclick: () => viewStories(mine) }, `View story (${mine.stories.length})`))].filter(Boolean));
+    }).catch(e => box.replaceChildren(h('p', { class: 'muted' }, e.message)));
+    return root;
+  }
 
+  /* ----------------------------- designer themes --------------------------- */
   function themePicker() {
     const grid = h('div', { class: 'themes' });
     const draw = () => grid.replaceChildren(...THEMES.map(([id, name]) => {
@@ -505,5 +656,5 @@
         h('button', { class: 'btn small primary', type: 'submit' }, u.hasPassword ? 'Change password' : 'Set password'))));
   }
 
-  Object.assign(JA, { routes: { people, stories, pro }, themePicker, passwordCard });
+  Object.assign(JA, { routes: { people, stories, pro, user: userPage }, themePicker, passwordCard });
 })();
