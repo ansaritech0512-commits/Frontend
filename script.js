@@ -743,7 +743,7 @@ JA.endpoints = {
       h('footer', {}, h('time', {}, JA.time(msg.createdAt)),
         mine && h('span', { class: 'ticks', title: msg.status || 'delivered' }, msg.status === 'failed' ? '⚠ Not sent' : msg.status === 'sending' ? '◷' : '✓✓')));
     const row = h('article', { class: 'msg ' + (mine ? 'mine' : 'ai'), 'data-id': msg.id },
-      mine ? JA.sidebar.userAvatar('sm') : JA.sidebar.avatar(chat.assistant, 'sm'),
+      mine ? h('a', { href: '#/profile', 'aria-label': 'Your profile' }, JA.sidebar.userAvatar('sm')) : JA.sidebar.avatar(chat.assistant, 'sm'),
       h('div', { class: 'msg-col' }, bubble, bar),
       iconBtn('more', 'Message actions', e => { e.stopPropagation(); JA.menu(e.currentTarget, actions.map(([l, i, fn]) => [l, i, () => fn({ currentTarget: bar.firstChild })])); }, 'msg-menu'));
     bubble.addEventListener('click', e => {
@@ -1383,7 +1383,7 @@ JA.endpoints = {
       return root.replaceChildren(JA.auth.views[route]());
     }
     if (!JA.session.active()) return location.replace('#/login');
-    if (!['chats', 'explore', 'profile', 'settings', 'people', 'stories', 'pro'].includes(route)) return location.replace('#/chats');
+    if (!['chats', 'explore', 'profile', 'settings', 'people', 'stories', 'pro', 'user'].includes(route)) return location.replace('#/chats');
 
     if (!JA.state.loaded) {
       shell = null;
