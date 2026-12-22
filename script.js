@@ -2,10 +2,8 @@
 /* Public settings only. NEVER put API keys or secrets in frontend files. */
 window.JA = window.JA || {};
 JA.config = {
-  // '' = same origin (server.js serves this folder). Else e.g. 'http://localhost:5000'
+  // '' = same origin (server.js serves this folder)
   API_BASE: '',
-  // Google OAuth *Client ID* (public value). Empty = "setup required".
-  GOOGLE_CLIENT_ID: '',
   // true = look at the screens without a backend. No login, sample data, nothing is saved.
   // Keep false in production.
   PREVIEW: false,
@@ -16,9 +14,9 @@ JA.config = {
 };
 
 /* Endpoints: change here if server.js uses different paths.
-   First block = from the server.js overview. Second block = assumed. */
+   All of these are served by server.js. */
 JA.endpoints = {
-  google: '/auth/google',
+  sendOtp: '/auth/send-otp',
   verifyOtp: '/auth/verify-otp',
   backupLogin: '/auth/backup-login',
   chats: '/api/chats',
@@ -50,7 +48,7 @@ JA.endpoints = {
 (() => {
   const keys = 'chats explore settings profile newChat search all pinned ai archived message save edit logout welcome signin google noPassword backup verify resend continue'.split(' ');
   const rows = {
-    en: ['Chats','Explore','Settings','Profile','New Chat','Search chats...','All','Pinned','AI','Archived','Message Just AI...','Save','Edit Profile','Logout','Welcome Back','Sign in with Gmail to continue','Continue with Google','No password required','Use Backup Code','Verify & Continue','Resend OTP','Continue'],
+    en: ['Chats','Explore','Settings','Profile','New Chat','Search chats...','All','Pinned','AI','Archived','Message Just AI...','Save','Edit Profile','Logout','Welcome Back','Sign in with your email to continue','Continue with Google','No password required','Use Backup Code','Verify & Continue','Resend OTP','Continue'],
     hi: ['चैट','खोजें','सेटिंग्स','प्रोफ़ाइल','नई चैट','चैट खोजें...','सभी','पिन','AI','आर्काइव','Just AI को संदेश...','सहेजें','प्रोफ़ाइल बदलें','लॉग आउट','वापसी पर स्वागत है','जारी रखने के लिए Gmail से साइन इन करें','Google से जारी रखें','पासवर्ड की ज़रूरत नहीं','बैकअप कोड इस्तेमाल करें','जाँचें और आगे बढ़ें','OTP दोबारा भेजें','आगे बढ़ें'],
     fr: ['Discussions','Explorer','Paramètres','Profil','Nouveau chat','Rechercher...','Tout','Épinglés','IA','Archivés','Écrire à Just AI...','Enregistrer','Modifier le profil','Déconnexion','Bon retour','Connectez-vous avec Gmail','Continuer avec Google','Aucun mot de passe requis','Utiliser un code de secours','Vérifier et continuer','Renvoyer le code','Continuer'],
     de: ['Chats','Entdecken','Einstellungen','Profil','Neuer Chat','Chats suchen...','Alle','Angeheftet','KI','Archiviert','Nachricht an Just AI...','Speichern','Profil bearbeiten','Abmelden','Willkommen zurück','Mit Gmail anmelden','Weiter mit Google','Kein Passwort nötig','Backup-Code verwenden','Prüfen und weiter','Code erneut senden','Weiter'],
@@ -265,7 +263,7 @@ JA.endpoints = {
       if (res.status !== 204 && data === null) throw new ApiError('Setup required: the server did not return JSON for ' + path, res.status);
       return data || {};
     }
-    if (res.status === 401 && token) { JA.session.clear(); location.hash = '#/login'; }
+    if (res.status === 401 && (token || JA.session.cookie)) { JA.session.clear(); location.hash = '#/login'; }
     const msg = data?.message || data?.error ||
       (res.status === 404 ? 'Setup required: backend has no endpoint ' + path :
        res.status === 429 ? 'Too many attempts. Please wait and try again.' : `Request failed (${res.status})`);
@@ -404,11 +402,10 @@ JA.endpoints = {
 })();
 
 /* ===== auth ===== */
-/* Google (Gmail) → OTP, or email + 10-digit backup code. No passwords, no fake login. */
+/* Email → OTP, or email + 10-digit backup code. No passwords, no fake login. */
 (() => {
   const { h, icon, logo, t } = JA;
-  // Kept in memory only: the Google credential is never written to storage.
-  const pending = { credential: null, email: '', expiresAt: 0, resendAt: 0 };
+  const pending = { email: '', expiresAt: 0, resendAt: 0 };
   let timer = null;
 
   const card = (...kids) => h('main', { class: 'auth' }, h('section', { class: 'auth-card' }, kids));
@@ -418,108 +415,69 @@ JA.endpoints = {
   const say = (el, msg, kind = 'error') => { el.textContent = msg; el.className = 'form-status ' + kind; };
 
   function finish(data, el) {
-    const token = data.token || data.accessToken;
-    if (!token && !data.user) return say(el, 'Server did not return a session, so you are not logged in.');
-    if (token) JA.session.set(token); else JA.session.cookie = true;
+    if (!data.user) return say(el, 'Server did not return a session, so you are not logged in.');
+    JA.session.cookie = true;
+    pending.email = ''; pending.expiresAt = 0;
     say(el, 'Verified. Opening your chats…', 'ok');
     setTimeout(() => { location.hash = '#/chats'; }, 600);
   }
 
-  async function requestOtp(el) {
-    say(el, 'Contacting server…', 'info');
+  async function requestOtp(email, el) {
+    say(el, 'Sending OTP…', 'info');
     try {
-      const data = await JA.api(JA.endpoints.google, { method: 'POST', body: { credential: pending.credential } });
-      if (data.token) return finish(data, el);
-      if (!(data.otpSent || data.success || data.ok)) return say(el, data.message || 'Server did not confirm that an OTP was sent.');
-      pending.email = data.email || pending.email;
-      pending.expiresAt = Date.now() + (data.expiresIn || 300) * 1000;
-      pending.resendAt = Date.now() + (data.resendIn || 60) * 1000;
+      const data = await JA.api(JA.endpoints.sendOtp, { method: 'POST', body: { email } });
+      if (!data.otpSent) return say(el, 'Server did not confirm that an OTP was sent.');
+      pending.email = data.email;
+      pending.expiresAt = Date.now() + data.expiresIn * 1000;
+      pending.resendAt = Date.now() + data.resendIn * 1000;
       say(el, 'OTP sent to ' + pending.email, 'ok');
       if (location.hash !== '#/otp') location.hash = '#/otp';
     } catch (e) { say(el, e.message); }
   }
 
-  function loadGoogle(el, slot, fallback) {
-    const ready = () => {
-      if (!slot.isConnected) return;
-      google.accounts.id.initialize({ client_id: JA.config.GOOGLE_CLIENT_ID, callback: ({ credential }) => {
-        pending.credential = credential;
-        try { pending.email = JSON.parse(atob(credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email; } catch {}
-        requestOtp(el);
-      } });
-      google.accounts.id.renderButton(slot, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width: Math.max(200, Math.min(slot.clientWidth, 320)) });
-      fallback.remove();
-    };
-    if (window.google?.accounts) return ready();
-    document.head.append(h('script', { src: 'https://accounts.google.com/gsi/client', async: true, onload: ready, onerror: () => say(el, 'Could not load Google sign-in. Check your connection.') }));
-  }
-
   function login() {
-    const el = status(), slot = h('div', { class: 'google-slot' });
-    const button = h('button', { class: 'btn google', onclick: () => say(el, JA.config.GOOGLE_CLIENT_ID ? 'Google sign-in is still loading.' : 'Setup required: add GOOGLE_CLIENT_ID in script.js (sabse upar).') },
-      h('b', { class: 'g' }, 'G'), t('google'));
-    const view = card(logo('xl'), h('h1', {}, 'Just AI'), h('h2', {}, t('welcome')), h('p', { class: 'muted' }, t('signin')),
-      button, slot, h('p', { class: 'muted small with-ic' }, icon('lock'), t('noPassword')), h('div', { class: 'or' }, 'or'),
+    const el = status();
+    const email = h('input', { class: 'field', id: 'email', type: 'email', autocomplete: 'email', placeholder: 'you@gmail.com', value: pending.email, required: true });
+    const go = h('button', { class: 'btn primary block', type: 'submit' }, 'Send OTP');
+    const form = h('form', { novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      if (!/^\S+@\S+\.\S+$/.test(email.value.trim())) return say(el, 'Enter a valid email address.');
+      go.disabled = true;
+      await requestOtp(email.value.trim(), el);
+      go.disabled = false;
+    } }, h('label', { for: 'email' }, 'Email address'), email, go);
+    return card(logo('xl'), h('h1', {}, 'Just AI'), h('h2', {}, t('welcome')), h('p', { class: 'muted' }, t('signin')), form,
+      h('p', { class: 'muted small with-ic' }, icon('lock'), t('noPassword')), h('div', { class: 'or' }, 'or'),
       h('a', { class: 'btn outline', href: '#/backup' }, t('backup')), el, rule(), h('p', { class: 'muted small' }, 'Secure • Private • Yours'));
-    if (JA.config.GOOGLE_CLIENT_ID) requestAnimationFrame(() => loadGoogle(el, slot, button));
-    return view;
-  }
-
-  function OTPInput(onFull) {
-    const boxes = Array.from({ length: 6 }, (_, i) => h('input', { class: 'otp-box', inputmode: 'numeric', maxlength: 6, autocomplete: i ? 'off' : 'one-time-code', 'aria-label': `OTP digit ${i + 1}` }));
-    const value = () => boxes.map(b => b.value).join('');
-    const fill = (from, text) => {
-      const digits = text.replace(/\D/g, '');
-      if (digits.length === 6) from = 0;
-      [...digits].slice(0, 6 - from).forEach((d, k) => { boxes[from + k].value = d; });
-      boxes[Math.min(from + digits.length, 5)].focus();
-      if (value().length === 6) onFull();
-    };
-    boxes.forEach((b, i) => {
-      b.addEventListener('input', () => { const v = b.value; b.value = ''; fill(i, v); });
-      b.addEventListener('paste', e => { e.preventDefault(); fill(i, e.clipboardData.getData('text')); });
-      b.addEventListener('focus', () => b.select());
-      b.addEventListener('keydown', e => {
-        if (e.key === 'Backspace' && !b.value && i) { e.preventDefault(); boxes[i - 1].value = ''; boxes[i - 1].focus(); }
-        if (e.key === 'ArrowLeft' && i) boxes[i - 1].focus();
-        if (e.key === 'ArrowRight' && i < 5) boxes[i + 1].focus();
-      });
-    });
-    return { el: h('div', { class: 'otp' }, boxes), value, clear: () => { boxes.forEach(b => b.value = ''); boxes[0].focus(); }, focus: () => boxes[0].focus() };
   }
 
   function otp() {
     const el = status(), count = h('p', { class: 'muted small' });
-    const known = !!pending.credential && !!pending.expiresAt;
-    let busy = false;
-    const submit = async () => {
-      if (busy) return;
-      if (!known) return say(el, 'No OTP has been requested. Go back and continue with Google.');
-      if (input.value().length < 6) return say(el, 'Enter all 6 digits.');
+    const known = !!pending.expiresAt;
+    const input = h('input', { class: 'field code-input', id: 'otp', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '6-digit OTP', 'aria-label': '6-digit OTP', disabled: !known });
+    const verify = h('button', { class: 'btn primary block', type: 'submit', disabled: !known }, t('verify'));
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); });
+    const form = h('form', { novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      if (input.value.length !== 6) return say(el, 'Enter all 6 digits.');
       if (Date.now() > pending.expiresAt) return say(el, 'OTP expired. Tap Resend OTP.');
-      busy = verify.disabled = true; say(el, 'Verifying…', 'info');
-      try { finish(await JA.api(JA.endpoints.verifyOtp, { method: 'POST', body: { email: pending.email, otp: input.value() } }), el); }
-      catch (e) {
-        say(el, /expire/i.test(e.message) || e.status === 410 ? 'OTP expired. Tap Resend OTP.' : e.status === 400 || e.status === 401 ? e.message || 'Invalid OTP.' : e.message);
-        input.clear();
-      }
-      busy = verify.disabled = false;
-    };
-    const input = OTPInput(submit);
-    const verify = h('button', { class: 'btn primary block', onclick: submit, disabled: !known }, t('verify'));
-    const resend = h('button', { class: 'link', disabled: true, onclick: async () => { resend.disabled = true; input.clear(); await requestOtp(el); } }, t('resend'));
+      verify.disabled = true; say(el, 'Verifying…', 'info');
+      try { finish(await JA.api(JA.endpoints.verifyOtp, { method: 'POST', body: { email: pending.email, otp: input.value } }), el); }
+      catch (err) { say(el, err.message); input.value = ''; input.focus(); }
+      verify.disabled = false;
+    } }, input, verify);
+    const resend = h('button', { class: 'link', disabled: true, onclick: async () => { resend.disabled = true; input.value = ''; await requestOtp(pending.email, el); } }, t('resend'));
     const tick = () => {
-      if (!known) { count.textContent = ''; return; }
-      const left = Math.max(0, Math.ceil((pending.expiresAt - Date.now()) / 1000)), wait = Math.max(0, Math.ceil((pending.resendAt - Date.now()) / 1000));
-      count.textContent = left ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}${wait ? ` · Resend in ${wait}s` : ''}` : 'OTP expired';
-      resend.disabled = wait > 0 && left > 0;
+      if (!pending.expiresAt) return;
+      const left = Math.max(0, Math.ceil((pending.expiresAt - Date.now()) / 1000)), gap = Math.max(0, Math.ceil((pending.resendAt - Date.now()) / 1000));
+      count.textContent = left ? `Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}${gap ? ` · Resend in ${gap}s` : ''}` : 'OTP expired';
+      resend.disabled = gap > 0 && left > 0;
     };
     timer = setInterval(tick, 500); tick();
-    if (!known) say(el, 'No OTP has been sent yet. Go back and continue with Google.', 'info');
-    requestAnimationFrame(input.focus);
-    return card(backLink(), h('span', { class: 'badge-round gmail', 'aria-label': 'Gmail' }, 'M'), h('h2', {}, 'Verify with Gmail'),
-      h('p', { class: 'muted' }, known ? 'Enter the 6-digit OTP sent to' : 'Enter the 6-digit OTP from your Gmail'),
-      pending.email && h('p', { class: 'email' }, pending.email), input.el, verify, el, count, resend, rule());
+    if (!known) say(el, 'No OTP has been sent yet. Go back and enter your email.', 'info');
+    requestAnimationFrame(() => input.focus());
+    return card(backLink(), h('span', { class: 'badge-round gmail', 'aria-label': 'Email' }, 'M'), h('h2', {}, 'Verify your email'),
+      h('p', { class: 'muted' }, 'Enter the 6-digit OTP sent to your email'), pending.email && h('p', { class: 'email' }, pending.email), form, el, count, resend, rule());
   }
 
   function BackupCodeInput() {
@@ -547,7 +505,7 @@ JA.endpoints = {
     const help = (title, text) => h('button', { class: 'link', onclick: () => JA.modal(title, h('p', {}, text)) }, title);
     return card(backLink(), h('span', { class: 'badge-round' }, icon('shield')), h('h2', {}, t('backup')), h('p', { class: 'muted' }, 'Enter your 10-digit backup code'), form, el,
       h('div', { class: 'row between' },
-        help('Get a new code', 'Sign in with Google, then open Settings → Security → Generate backup codes.'),
+        help('Get a new code', 'Sign in with email OTP, then open Settings → Security → Generate backup codes.'),
         help('Need help?', 'Each backup code should work only once. If you cannot use Gmail and have no unused code, contact support.' + (JA.config.SUPPORT_EMAIL ? ' ' + JA.config.SUPPORT_EMAIL : ''))),
       rule());
   }
@@ -555,11 +513,11 @@ JA.endpoints = {
   JA.auth = {
     views: { login, otp, backup },
     cleanup: () => clearInterval(timer),
-    OTPInput, BackupCodeInput,
+    BackupCodeInput,
     async logout(everywhere) {
       try { await JA.api(JA.endpoints.logout, { method: 'POST', body: { all: !!everywhere } }); }
       catch (e) { if (everywhere) return JA.toast('Other devices were not logged out: ' + e.message, 'error'); }
-      pending.credential = null; pending.expiresAt = 0;
+      pending.email = ''; pending.expiresAt = 0;
       JA.session.clear();
       location.hash = '#/login';
     }
@@ -1157,7 +1115,7 @@ JA.endpoints = {
     },
     account() {
       const u = JA.state.user || {};
-      return [group('Account', item('Gmail address', u.email || '—'), item('Email verification', u.emailVerified === true ? 'Verified' : u.emailVerified === false ? 'Not verified' : 'Status not reported'), item('Account created', JA.date(u.createdAt))),
+      return [group('Account', item('Email address', u.email || '—'), item('Email verification', u.emailVerified === true ? 'Verified' : u.emailVerified === false ? 'Not verified' : 'Status not reported'), item('Account created', JA.date(u.createdAt))),
         group('Login sessions & connected devices', sessions()),
         group(null, item('Logout', 'Sign out on this device', button(t('logout'), () => JA.auth.logout())),
           item('Delete account', 'Permanently remove everything', button('Delete account', deleteAccount, 'danger')))];
@@ -1172,7 +1130,7 @@ JA.endpoints = {
         }))) : h('p', { class: 'muted small' }, 'No chats.'))];
     },
     security() {
-      return [group('Sign-in', item('Gmail OTP authentication', 'Always on. Password login does not exist.', h('span', { class: 'tag' }, 'On'))),
+      return [group('Sign-in', item('Email OTP authentication', 'Always on. Password login does not exist.', h('span', { class: 'tag' }, 'On'))),
         group('Backup codes', item('Generate backup codes', '10-digit, single use', button('Generate', () => generate(false), 'primary')), item('Regenerate backup codes', 'Replaces old codes', button('Regenerate', () => generate(true)))),
         group('Active sessions', sessions(), item('Log out from all devices', null, button('Log out all', async () => (await JA.confirmBox('Log out everywhere', 'You will need to sign in again.', 'Log out')) && JA.auth.logout(true), 'danger'))),
         group('Security activity', remote(E().securityLog, 'activity', 'No activity reported.', a => item(a.event || a.title, [JA.date(a.createdAt), JA.time(a.createdAt), a.ip].filter(Boolean).join(' · '))))];
@@ -1231,7 +1189,7 @@ JA.endpoints = {
         [['en', 'English'], ['hi', 'हिन्दी (Hindi)'], ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español']].map(([v, l]) => h('option', { value: v, selected: S().language === v }, l)))))];
     },
     help() {
-      const faq = [['Is there a password?', 'No. You sign in with Gmail OTP or a 10-digit backup code.'], ['Where do I get backup codes?', 'Settings → Security → Generate backup codes.'], ['Why does it say setup required?', 'That feature needs the backend or a key that is not configured yet.']];
+      const faq = [['Is there a password?', 'No. You sign in with an email OTP or a 10-digit backup code.'], ['Where do I get backup codes?', 'Settings → Security → Generate backup codes.'], ['Why does it say setup required?', 'That feature needs the backend or a key that is not configured yet.']];
       const form = (title, type) => button('Open', () => {
         const area = h('textarea', { class: 'field', rows: 5, 'aria-label': title });
         const m = JA.modal(title, [area, h('div', { class: 'row end' }, button('Send', async () => {
