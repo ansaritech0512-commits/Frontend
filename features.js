@@ -306,12 +306,20 @@
       const calls = h('input', { type: 'checkbox', class: 'switch', 'aria-label': 'Answer calls', checked: a.calls });
       const mode = h('select', { class: 'field', 'aria-label': 'When to reply' },
         h('option', { value: 'away', selected: a.mode === 'away' }, 'Only when I am away'), h('option', { value: 'always', selected: a.mode === 'always' }, 'Always'));
+      const learn = h('input', { type: 'checkbox', class: 'switch', 'aria-label': 'Learn from my replies', checked: a.learn });
+      const learned = h('span', {}, `Learned replies: ${a.learned || 0}`);
+      const forget = h('button', { type: 'button', class: 'btn small ghost', onclick: async () => {
+        if (await JA.confirmBox('Delete learned data', 'Remove everything the assistant learned?', 'Delete') &&
+          await JA.attempt(api('/api/assistant/memory', { method: 'DELETE' }), 'Learned data deleted')) learned.textContent = 'Learned replies: 0';
+      } }, 'Delete');
       const note = h('textarea', { class: 'field', rows: 3, maxlength: 500, 'aria-label': 'Notes for the assistant', placeholder: 'e.g. Main office me hoon, shaam 7 baje free hoon. Hinglish me reply karo.', value: a.note });
       const item = (label, control) => h('div', { class: 'item' }, h('span', {}, label), control);
       card.replaceChildren(h('h3', {}, '🤖 AI Assistant'),
         h('p', { class: 'muted small' }, 'Replies to People chat in your style while you are away. Others see an "AI assistant" label. Check its replies, it can make mistakes.'),
-        item('Assistant on', on), item('When to reply', mode), item('Answer calls I miss', calls), note,
-        h('button', { class: 'btn primary', onclick: () => JA.attempt(api('/api/assistant', { method: 'PUT', body: { on: on.checked, mode: mode.value, calls: calls.checked, note: note.value } }), 'Assistant saved') }, 'Save'));
+        item('Assistant on', on), item('When to reply', mode), item('Answer calls I miss', calls), item('Learn from my replies', learn),
+        h('p', { class: 'muted small' }, 'Saves your replies on the server, separately for each person, and uses them only in that chat.'),
+        h('div', { class: 'item' }, learned, forget), note,
+        h('button', { class: 'btn primary', onclick: () => JA.attempt(api('/api/assistant', { method: 'PUT', body: { on: on.checked, mode: mode.value, calls: calls.checked, learn: learn.checked, note: note.value } }), 'Assistant saved') }, 'Save'));
     }).catch(e => card.replaceChildren(h('p', { class: 'muted' }, e.message)));
     return card;
   }
@@ -667,9 +675,9 @@
       extras.replaceChildren(h('div', { class: 'card pro-card' }, h('h3', {}, '🎮 Pro games'), h('a', { class: 'btn primary', href: 'game.html' }, 'Play games')),
         assistantCard(),
         c ? h('div', { class: 'card pro-card' }, h('h3', {}, '📞 Admin direct contact'),
-          h('a', { class: 'btn outline', href: 'tel:+91' + c.phone }, 'Call ' + c.phone),
-          h('a', { class: 'btn outline', href: 'mailto:' + c.email }, c.email),
-          h('a', { class: 'btn outline', href: 'https://instagram.com/' + enc(c.instagram), target: '_blank', rel: 'noopener' }, 'Instagram: ' + c.instagram)) : '');
+          c.phone && h('a', { class: 'btn outline', href: 'tel:+91' + c.phone }, 'Call ' + c.phone),
+          c.email && h('a', { class: 'btn outline', href: 'mailto:' + c.email }, c.email),
+          c.instagram && h('a', { class: 'btn outline', href: 'https://instagram.com/' + enc(c.instagram), target: '_blank', rel: 'noopener' }, 'Instagram: ' + c.instagram)) : '');
     };
     const load = () => api('/api/pro').then(p => {
       proExtras(p);
