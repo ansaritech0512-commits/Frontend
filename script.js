@@ -336,26 +336,25 @@
 
   /* contact modal */
   function initContact() {
-    const modal = $('#contactModal'), form = $('#contactForm'), msg = $('#contactMsg');
-    const close = () => show(modal, false);
-    $('#openContact').addEventListener('click', () => {
-      $('#sidebar').classList.remove('open');
-      $('#backdrop').classList.remove('show');
-      $('#menuBtn').setAttribute('aria-expanded', 'false');
-      setMsg(msg, '');
-      show(modal, true);
-      $('#cSubject').focus();
-    });
-    $('#closeContact').addEventListener('click', (e) => { e.preventDefault(); close(); });
-    modal.addEventListener('click', (e) => e.target === modal && close());
+  const contactForm = document.getElementById("contactForm");
 
-    handleForm(form, msg, async () => {
-      const data = await api('/contact', { useAuth: true, body: { subject: $('#cSubject').value, message: $('#cMessage').value } });
-      toast(data.message, 'ok');
-      form.reset();
-      close();
-    });
+contactForm.addEventListener("submit", function (e) {
+  e.preventDefault();
+
+  const subject = document.getElementById("cSubject").value.trim();
+  const message = document.getElementById("cMessage").value.trim();
+
+  if (!subject || !message) {
+    alert("Please fill in all fields.");
+    return;
   }
+
+  const text = `Subject: ${subject}\nMessage: ${message}`;
+
+  const instagramURL = "https://ig.me/m/aamir.86043";
+
+  window.open(instagramURL, "_blank");
+});
 
   /* AI chat */
   function initAi() {
