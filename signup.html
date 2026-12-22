@@ -1,56 +1,66 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LiveRoom – Sign up</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body data-page="signup">
-  <canvas id="snow"></canvas>
-  <div class="bg"><span></span><span></span><span></span></div>
-
-  <div class="auth-wrap">
-    <div class="card">
-      <div class="logo"><i>🎥</i> LiveRoom</div>
-
-      <!-- Step 1: details -->
-      <form id="signupForm" novalidate>
-        <h1>Create account</h1>
-        <p class="sub">We will email a code to verify your address.</p>
-        <div class="field"><label for="name">Full name</label><input id="name" type="text" autocomplete="name" maxlength="60" required /></div>
-        <div class="field"><label for="username">Username</label><input id="username" type="text" autocomplete="username" maxlength="20" placeholder="letters, numbers, _" required /></div>
-        <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" required /></div>
-        <div class="field">
-          <label for="password">Password</label>
-          <input id="password" type="password" autocomplete="new-password" minlength="8" required />
-          <button class="eye" type="button" data-eye="password">Show</button>
-        </div>
-        <div class="field">
-          <label for="confirm">Confirm password</label>
-          <input id="confirm" type="password" autocomplete="new-password" minlength="8" required />
-          <button class="eye" type="button" data-eye="confirm">Show</button>
-        </div>
-        <p class="msg" id="signupMsg"></p>
-        <button class="btn" type="submit">Sign up &amp; send OTP</button>
-        <div class="links"><span>Already registered?</span><a href="login.html">Login</a></div>
-      </form>
-
-      <!-- Step 2: OTP -->
-      <form id="otpForm" hidden novalidate>
-        <h1>Verify email</h1>
-        <p class="sub" id="otpHint">Enter the 6-digit code we emailed you.</p>
-        <div class="field">
-          <input id="otp" class="otp-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required />
-        </div>
-        <p class="msg" id="otpMsg"></p>
-        <button class="btn" type="submit">Verify &amp; create account</button>
-        <div class="links"><a href="#" id="backToSignup">← Back</a></div>
-      </form>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LiveRoom – Sign up</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-page="signup">
+    <canvas id="snow">
+    </canvas>
+    <div class="bg">
+      <span></span><span></span><span></span>
     </div>
-  </div>
-
-  <div id="toasts"></div>
-  <script src="script.js"></script>
-</body>
+    <div class="auth-wrap">
+      <div class="card">
+        <div class="logo">
+          <i>🎥</i> LiveRoom
+        </div>
+        <!-- Step 1: details -->
+        <form id="signupForm" novalidate>
+          <h1>Create account</h1>
+          <p class="sub">We will email a code to verify your address.</p>
+          <div class="field">
+            <label for="name">Full name</label><input id="name" type="text" autocomplete="name" maxlength="60" required />
+          </div>
+          <div class="field">
+            <label for="username">Username</label><input id="username" type="text" autocomplete="username" maxlength="20" placeholder="letters, numbers, _" required />
+          </div>
+          <div class="field">
+            <label for="email">Email</label><input id="email" type="email" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="password">Password</label> <input id="password" type="password" autocomplete="new-password" minlength="8" required /> <button class="eye" type="button" data-eye="password">Show</button>
+          </div>
+          <div class="field">
+            <label for="confirm">Confirm password</label> <input id="confirm" type="password" autocomplete="new-password" minlength="8" required /> <button class="eye" type="button" data-eye="confirm">Show</button>
+          </div>
+          <p class="msg" id="signupMsg">
+          </p>
+          <button class="btn" type="submit">Sign up &amp; send OTP</button>
+          <div class="links">
+            <span>Already registered?</span><a href="login.html">Login</a>
+          </div>
+        </form>
+        <!-- Step 2: OTP -->
+        <form id="otpForm" hidden novalidate>
+          <h1>Verify email</h1>
+          <p class="sub" id="otpHint">Enter the 6-digit code we emailed you.</p>
+          <div class="field">
+            <input id="otp" class="otp-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required />
+          </div>
+          <p class="msg" id="otpMsg">
+          </p>
+          <button class="btn" type="submit">Verify &amp; create account</button>
+          <div class="links">
+            <a href="#" id="backToSignup">← Back</a>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="toasts">
+    </div>
+    <script src="script.js"></script>
+  </body>
 </html>
