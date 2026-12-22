@@ -42,19 +42,20 @@ JA.endpoints = {
   files: '/api/files',
   cache: '/api/cache',
   logout: '/auth/logout',
-  support: '/api/support'
+  support: '/api/support',
+  passwordLogin: '/auth/password-login'
 };
 
 /* ===== i18n ===== */
 /* Main interface labels in 5 languages. Missing keys fall back to English. */
 (() => {
-  const keys = 'chats explore settings profile newChat search all pinned ai archived message save edit logout welcome signin google noPassword backup verify resend continue'.split(' ');
+  const keys = 'chats explore settings profile newChat search all pinned ai archived message save edit logout welcome signin google noPassword backup verify resend continue people stories'.split(' ');
   const rows = {
-    en: ['Chats','Explore','Settings','Profile','New Chat','Search chats...','All','Pinned','AI','Archived','Message Just AI...','Save','Edit Profile','Logout','Welcome Back','Sign in with your email to continue','Continue with Google','No password required','Use Backup Code','Verify & Continue','Resend OTP','Continue'],
-    hi: ['चैट','खोजें','सेटिंग्स','प्रोफ़ाइल','नई चैट','चैट खोजें...','सभी','पिन','AI','आर्काइव','Just AI को संदेश...','सहेजें','प्रोफ़ाइल बदलें','लॉग आउट','वापसी पर स्वागत है','जारी रखने के लिए Gmail से साइन इन करें','Google से जारी रखें','पासवर्ड की ज़रूरत नहीं','बैकअप कोड इस्तेमाल करें','जाँचें और आगे बढ़ें','OTP दोबारा भेजें','आगे बढ़ें'],
-    fr: ['Discussions','Explorer','Paramètres','Profil','Nouveau chat','Rechercher...','Tout','Épinglés','IA','Archivés','Écrire à Just AI...','Enregistrer','Modifier le profil','Déconnexion','Bon retour','Connectez-vous avec Gmail','Continuer avec Google','Aucun mot de passe requis','Utiliser un code de secours','Vérifier et continuer','Renvoyer le code','Continuer'],
-    de: ['Chats','Entdecken','Einstellungen','Profil','Neuer Chat','Chats suchen...','Alle','Angeheftet','KI','Archiviert','Nachricht an Just AI...','Speichern','Profil bearbeiten','Abmelden','Willkommen zurück','Mit Gmail anmelden','Weiter mit Google','Kein Passwort nötig','Backup-Code verwenden','Prüfen und weiter','Code erneut senden','Weiter'],
-    es: ['Chats','Explorar','Ajustes','Perfil','Nuevo chat','Buscar chats...','Todos','Fijados','IA','Archivados','Escribe a Just AI...','Guardar','Editar perfil','Cerrar sesión','Bienvenido de nuevo','Inicia sesión con Gmail','Continuar con Google','No se necesita contraseña','Usar código de respaldo','Verificar y continuar','Reenviar código','Continuar']
+    en: ['Chats','Explore','Settings','Profile','New Chat','Search chats...','All','Pinned','AI','Archived','Message Just AI...','Save','Edit Profile','Logout','Welcome Back','Sign in with your email to continue','Continue with Google','No password required','Use Backup Code','Verify & Continue','Resend OTP','Continue','People','Stories'],
+    hi: ['चैट','खोजें','सेटिंग्स','प्रोफ़ाइल','नई चैट','चैट खोजें...','सभी','पिन','AI','आर्काइव','Just AI को संदेश...','सहेजें','प्रोफ़ाइल बदलें','लॉग आउट','वापसी पर स्वागत है','जारी रखने के लिए Gmail से साइन इन करें','Google से जारी रखें','पासवर्ड की ज़रूरत नहीं','बैकअप कोड इस्तेमाल करें','जाँचें और आगे बढ़ें','OTP दोबारा भेजें','आगे बढ़ें','लोग','स्टोरी'],
+    fr: ['Discussions','Explorer','Paramètres','Profil','Nouveau chat','Rechercher...','Tout','Épinglés','IA','Archivés','Écrire à Just AI...','Enregistrer','Modifier le profil','Déconnexion','Bon retour','Connectez-vous avec Gmail','Continuer avec Google','Aucun mot de passe requis','Utiliser un code de secours','Vérifier et continuer','Renvoyer le code','Continuer','Contacts','Stories'],
+    de: ['Chats','Entdecken','Einstellungen','Profil','Neuer Chat','Chats suchen...','Alle','Angeheftet','KI','Archiviert','Nachricht an Just AI...','Speichern','Profil bearbeiten','Abmelden','Willkommen zurück','Mit Gmail anmelden','Weiter mit Google','Kein Passwort nötig','Backup-Code verwenden','Prüfen und weiter','Code erneut senden','Weiter','Personen','Stories'],
+    es: ['Chats','Explorar','Ajustes','Perfil','Nuevo chat','Buscar chats...','Todos','Fijados','IA','Archivados','Escribe a Just AI...','Guardar','Editar perfil','Cerrar sesión','Bienvenido de nuevo','Inicia sesión con Gmail','Continuar con Google','No se necesita contraseña','Usar código de respaldo','Verificar y continuar','Reenviar código','Continuar','Personas','Historias']
   };
   JA.lang = 'en';
   JA.t = key => {
@@ -298,7 +299,7 @@ JA.endpoints = {
   JA.session = {
     token: () => { try { return localStorage.getItem('ja_token'); } catch { return null; } },
     set: t => { try { localStorage.setItem('ja_token', t); } catch { /* cookie session still works */ } JA.session.cookie = true; },
-    clear: () => { try { localStorage.removeItem('ja_token'); } catch {} JA.session.cookie = false; JA.state && JA.store.reset(); },
+    clear: () => { try { localStorage.removeItem('ja_token'); } catch {} JA.session.cookie = false; JA.live?.stop(); JA.state && JA.store.reset(); },
     cookie: false,
     active: () => JA.config.PREVIEW || !!JA.session.token() || JA.session.cookie
   };
@@ -314,7 +315,7 @@ JA.endpoints = {
     bubbleStyle: 'rounded', enterToSend: true, autoTitle: true, defaultAssistant: 'general', model: '',
     memory: true, history: true, dataUsage: false,
     notifyAI: true, push: false, sound: true, preview: true, desktop: false, quiet: false, quietFrom: '22:00', quietTo: '07:00',
-    personality: 'friendly', length: 'balanced', tone: 'neutral', aiLanguage: 'English', instructions: '', language: 'en'
+    personality: 'friendly', length: 'balanced', tone: 'neutral', aiLanguage: 'English', instructions: '', language: 'en', chatTheme: 'none'
   };
 
   const ASSISTANTS = [
@@ -324,7 +325,8 @@ JA.endpoints = {
     { id: 'writing', name: 'Writing Assistant', card: 'Writing Assistant', desc: 'Content and writing.', icon: 'pen', color: '#be185d' },
     { id: 'translate', name: 'Translation AI', card: 'Translation AI', desc: 'Translate languages.', icon: 'lang', color: '#7c6fd6' },
     { id: 'research', name: 'Research Assistant', card: 'Research Assistant', desc: 'Research and analysis.', icon: 'flask', color: '#0f766e' },
-    { id: 'image', name: 'Image Generator', card: 'Image Generator', desc: 'Describe a picture (needs backend support).', icon: 'palette', color: '#d97706' }
+    { id: 'image', name: 'Image Generator', card: 'Image Generator', desc: 'Describe a picture (needs backend support).', icon: 'palette', color: '#d97706' },
+    { id: 'openai', name: 'OpenAI Bot', card: 'OpenAI Bot (Pro)', desc: 'Chat with OpenAI. Needs Just AI Pro.', icon: 'flask', color: '#10a37f', pro: true }
   ];
 
   const cached = () => { try { return JSON.parse(localStorage.getItem('ja_settings')) || {}; } catch { return {}; } };
@@ -343,6 +345,7 @@ JA.endpoints = {
     root.dataset.font = s.fontSize;
     root.dataset.wallpaper = s.wallpaper;
     root.dataset.bubble = s.bubbleStyle;
+    root.dataset.chatTheme = JA.state.user && !JA.state.user.pro ? 'none' : s.chatTheme || 'none';
     root.classList.toggle('compact', !!s.compact);
     root.classList.toggle('no-anim', !s.animations);
     root.style.setProperty('--primary', s.accent);
@@ -393,6 +396,7 @@ JA.endpoints = {
     if (chats.status === 'fulfilled') { JA.state.chats = (chats.value.chats || (Array.isArray(chats.value) ? chats.value : [])).map(chatFrom); JA.state.chatsError = ''; }
     else JA.state.chatsError = chats.reason.message;
     if (notes.status === 'fulfilled') JA.state.notifications = notes.value.notifications || [];
+    applySettings();
     emit();
   }
 
@@ -410,19 +414,28 @@ JA.endpoints = {
 /* Email → OTP, or email + 10-digit backup code. No passwords, no fake login. */
 (() => {
   const { h, icon, logo, t } = JA;
-  const pending = { email: '', expiresAt: 0, resendAt: 0 };
+  const pending = { email: '', expiresAt: 0, resendAt: 0, signup: null };
   let timer = null;
+
+  /* random id kept in this browser, so the server can tell a new device from a known one */
+  const deviceId = () => {
+    try {
+      let id = localStorage.getItem('ja_device');
+      if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('ja_device', id); }
+      return id;
+    } catch { return ''; }
+  };
 
   const card = (...kids) => h('main', { class: 'auth' }, h('section', { class: 'auth-card' }, kids));
   const backLink = () => h('a', { class: 'icon-btn auth-back', href: '#/login', 'aria-label': 'Back to login' }, icon('back'));
-  const rule = () => h('p', { class: 'rule' }, 'No valid OTP or backup code = No login.');
+  const rule = () => h('p', { class: 'rule' }, 'No valid OTP, password or backup code = No login.');
   const status = () => h('p', { class: 'form-status', role: 'alert' });
   const say = (el, msg, kind = 'error') => { el.textContent = msg; el.className = 'form-status ' + kind; };
 
   function finish(data, el) {
     if (!data.user) return say(el, 'Server did not return a session, so you are not logged in.');
     if (data.token) JA.session.set(data.token); else JA.session.cookie = true;
-    pending.email = ''; pending.expiresAt = 0;
+    pending.email = ''; pending.expiresAt = 0; pending.signup = null;
     say(el, 'Verified. Opening your chats…', 'ok');
     setTimeout(() => { location.hash = '#/chats'; }, 600);
   }
@@ -430,7 +443,7 @@ JA.endpoints = {
   async function requestOtp(email, el) {
     say(el, 'Sending OTP…', 'info');
     try {
-      const data = await JA.api(JA.endpoints.sendOtp, { method: 'POST', body: { email } });
+      const data = await JA.api(JA.endpoints.sendOtp, { method: 'POST', body: { email, signup: pending.signup || undefined } });
       if (!data.otpSent) return say(el, 'Server did not confirm that an OTP was sent.');
       pending.email = data.email;
       pending.expiresAt = Date.now() + data.expiresIn * 1000;
@@ -448,11 +461,13 @@ JA.endpoints = {
       e.preventDefault();
       if (!/^\S+@\S+\.\S+$/.test(email.value.trim())) return say(el, 'Enter a valid email address.');
       go.disabled = true;
+      pending.signup = null;
       await requestOtp(email.value.trim(), el);
       go.disabled = false;
     } }, h('label', { for: 'email' }, 'Email address'), email, go);
     return card(logo('xl'), h('h1', {}, 'Just AI'), h('h2', {}, t('welcome')), h('p', { class: 'muted' }, t('signin')), form,
-      h('p', { class: 'muted small with-ic' }, icon('lock'), t('noPassword')), h('div', { class: 'or' }, 'or'),
+      h('div', { class: 'or' }, 'or'),
+      h('a', { class: 'btn outline', href: '#/password' }, 'Login with password'), h('a', { class: 'btn outline', href: '#/signup' }, 'Create account'),
       h('a', { class: 'btn outline', href: '#/backup' }, t('backup')), el, rule(), h('p', { class: 'muted small' }, 'Secure • Private • Yours'));
   }
 
@@ -467,7 +482,7 @@ JA.endpoints = {
       if (input.value.length !== 6) return say(el, 'Enter all 6 digits.');
       if (Date.now() > pending.expiresAt) return say(el, 'OTP expired. Tap Resend OTP.');
       verify.disabled = true; say(el, 'Verifying…', 'info');
-      try { finish(await JA.api(JA.endpoints.verifyOtp, { method: 'POST', body: { email: pending.email, otp: input.value } }), el); }
+      try { finish(await JA.api(JA.endpoints.verifyOtp, { method: 'POST', body: { email: pending.email, otp: input.value, deviceId: deviceId() } }), el); }
       catch (err) { say(el, err.message); input.value = ''; input.focus(); }
       verify.disabled = false;
     } }, input, verify);
@@ -503,7 +518,7 @@ JA.endpoints = {
       if (!/^\S+@\S+\.\S+$/.test(email.value)) return say(el, 'Enter a valid email address.');
       if (code.value().length !== 10) return say(el, 'The backup code must be exactly 10 digits.');
       go.disabled = true; say(el, 'Checking…', 'info');
-      try { finish(await JA.api(JA.endpoints.backupLogin, { method: 'POST', body: { email: email.value.trim(), code: code.value() } }), el); }
+      try { finish(await JA.api(JA.endpoints.backupLogin, { method: 'POST', body: { email: email.value.trim(), code: code.value(), deviceId: deviceId() } }), el); }
       catch (err) { say(el, err.message); }
       go.disabled = false;
     } }, h('label', { for: 'email' }, 'Email address'), email, h('label', { for: 'code' }, '10-digit backup code'), code.el, go);
@@ -515,8 +530,47 @@ JA.endpoints = {
       rule());
   }
 
+  function passwordView() {
+    const el = status();
+    const id = h('input', { class: 'field', id: 'who', autocomplete: 'username', placeholder: 'Email or username' });
+    const pass = h('input', { class: 'field', id: 'pass', type: 'password', autocomplete: 'current-password', placeholder: 'Password' });
+    const go = h('button', { class: 'btn primary block', type: 'submit' }, 'Login');
+    const form = h('form', { novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      if (!id.value.trim() || !pass.value) return say(el, 'Enter email/username and password.');
+      go.disabled = true; say(el, 'Checking…', 'info');
+      try { finish(await JA.api(JA.endpoints.passwordLogin, { method: 'POST', body: { id: id.value.trim(), password: pass.value, deviceId: deviceId() } }), el); }
+      catch (err) { say(el, err.message); }
+      go.disabled = false;
+    } }, h('label', { for: 'who' }, 'Email or username'), id, h('label', { for: 'pass' }, 'Password'), pass, go);
+    return card(backLink(), h('span', { class: 'badge-round' }, icon('lock')), h('h2', {}, 'Login with password'), form, el,
+      h('p', { class: 'muted small' }, 'Forgot password? Go back and sign in with email OTP.'), rule());
+  }
+
+  function signup() {
+    const el = status();
+    const input = (id, label, props) => { const x = h('input', { class: 'field', id, ...props }); return [x, [h('label', { for: id }, label), x]]; };
+    const [name, a] = input('su-name', 'Full name', { autocomplete: 'name', maxlength: 60 });
+    const [username, b] = input('su-user', 'Username', { autocomplete: 'username', maxlength: 30 });
+    const [email, c] = input('su-email', 'Email address', { type: 'email', autocomplete: 'email' });
+    const [password, d] = input('su-pass', 'Password (min 8 characters)', { type: 'password', autocomplete: 'new-password', maxlength: 128 });
+    const go = h('button', { class: 'btn primary block', type: 'submit' }, 'Send OTP');
+    const form = h('form', { novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      if (!name.value.trim()) return say(el, 'Enter your name.');
+      if (!/^[a-z0-9_.]{3,30}$/i.test(username.value.trim())) return say(el, 'Username: 3-30 letters, numbers, _ or .');
+      if (!/^\S+@\S+\.\S+$/.test(email.value.trim())) return say(el, 'Enter a valid email address.');
+      if (password.value.length < 8) return say(el, 'Password must be at least 8 characters.');
+      go.disabled = true;
+      pending.signup = { name: name.value.trim(), username: username.value.trim(), password: password.value };
+      await requestOtp(email.value.trim(), el);
+      go.disabled = false;
+    } }, a, b, c, d, go);
+    return card(backLink(), h('h2', {}, 'Create account'), h('p', { class: 'muted small' }, 'We verify your email with an OTP.'), form, el, rule());
+  }
+
   JA.auth = {
-    views: { login, otp, backup },
+    views: { login, otp, backup, password: passwordView, signup },
     cleanup: () => clearInterval(timer),
     BackupCodeInput,
     async logout(everywhere) {
@@ -546,6 +600,7 @@ JA.endpoints = {
 
   function newChat(assistantId) {
     const id = assistantId || JA.state.settings.defaultAssistant;
+    if (JA.assistant(id).pro && !JA.state.user?.pro && !JA.config.PREVIEW) { location.hash = '#/pro'; return; }
     const chat = { id: 'new-' + Date.now(), assistant: id, title: JA.assistant(id).name, last: '', unread: 0, updatedAt: new Date().toISOString(), draft: true };
     JA.state.chats = JA.state.chats.filter(c => !c.draft);
     JA.state.chats.unshift(chat);
@@ -591,7 +646,7 @@ JA.endpoints = {
 
   function Sidebar(route) {
     const unread = JA.state.notifications.filter(n => !n.read).length;
-    const nav = [['chats', 'chat'], ['explore', 'star'], ['settings', 'gear'], ['profile', 'user']];
+    const nav = [['chats', 'chat'], ['people', 'phone'], ['stories', 'image'], ['explore', 'star'], ['settings', 'gear'], ['profile', 'user']];
     return h('aside', { class: 'sidebar', 'aria-label': 'Conversations' },
       h('header', { class: 'brand' }, logo(), h('div', {}, h('h1', {}, 'Just AI'), h('small', {}, 'Chat • Learn • Create')),
         h('span', { class: 'bell' }, iconBtn('bell', 'Notifications', () => JA.pages.notifications()), unread ? h('b', { class: 'badge' }, String(unread)) : null),
@@ -603,7 +658,7 @@ JA.endpoints = {
       h('div', { class: 'chips', role: 'group', 'aria-label': 'Chat filters' }, ['all', 'pinned', 'ai', 'archived'].map(f =>
         h('button', { class: JA.state.filter === f ? 'on' : '', 'aria-pressed': String(JA.state.filter === f), onclick: () => { JA.state.filter = f; JA.store.emit(); } }, t(f)))),
       h('div', { class: 'list-scroll' }, list()),
-      h('div', { class: 'pro' }, h('span', {}, 'Upgrade to Just AI Pro'), h('button', { class: 'btn primary small', onclick: () => JA.modal('Just AI Pro', h('p', {}, 'Setup required: payments are not connected yet.')) }, 'Go Pro')),
+      h('div', { class: 'pro' }, h('span', {}, JA.state.user?.pro ? 'Just AI Pro is active' : 'Upgrade to Just AI Pro'), h('button', { class: 'btn primary small', onclick: () => { location.hash = '#/pro'; } }, JA.state.user?.pro ? 'View' : 'Go Pro')),
       h('nav', { class: 'bottom-nav', 'aria-label': 'Main' }, nav.map(([r, i]) =>
         h('a', { href: '#/' + r, class: route === r ? 'on' : '', 'aria-current': route === r ? 'page' : false }, icon(i), h('span', {}, t(r))))));
   }
@@ -625,14 +680,12 @@ JA.endpoints = {
 
   function ChatHeader(chat) {
     const a = JA.assistant(chat.assistant);
-    const call = kind => () => JA.modal(kind + ' call', h('p', {}, `Setup required: ${kind.toLowerCase()} calls need a realtime backend, which is not connected.`));
     return h('header', { class: 'chat-head' },
       h('a', { class: 'icon-btn only-mobile', href: '#/chats', 'aria-label': 'Back to chats' }, icon('back')),
       JA.sidebar.avatar(chat.assistant),
       h('div', { class: 'who' }, h('h2', {}, a.name, h('span', { class: 'verified', title: 'Verified' }, icon('check'))),
         h('small', {}, h('b', { class: navigator.onLine ? 'online' : 'offline' }, navigator.onLine ? 'Online' : 'Offline'), ' • ', JA.state.settings.model || 'Powered by Just AI')),
       iconBtn('search', 'Search in chats', () => JA.pages.search()),
-      iconBtn('phone', 'Voice call', call('Voice'), 'hide-xs'), iconBtn('video', 'Video call', call('Video'), 'hide-xs'),
       iconBtn('more', 'More', e => { e.stopPropagation(); JA.menu(e.currentTarget, [
         ['Wallpaper & theme', 'palette', () => location.hash = '#/settings/appearance'],
         [chat.pinned ? 'Unpin' : 'Pin', 'pin', () => JA.sidebar.updateChat(chat, { pinned: !chat.pinned })],
@@ -705,9 +758,56 @@ JA.endpoints = {
     const msgs = JA.state.messages[chat.id] || [];
     view.log.replaceChildren(...(msgs.length ? msgs.map(m => MessageBubble(chat, m)) : [
       h('div', { class: 'empty' }, JA.logo('xl'), h('h3', {}, JA.assistant(chat.assistant).name), h('p', {}, JA.assistant(chat.assistant).desc))]));
-    if (running[chat.id]) view.log.append(h('div', { class: 'msg ai typing' }, JA.sidebar.avatar(chat.assistant, 'sm'), h('div', { class: 'bubble', 'aria-label': 'AI is typing' }, h('i'), h('i'), h('i'))));
+    if (running[chat.id]) view.log.append(liveRow(chat, running[chat.id].text));
     view.log.scrollTop = view.log.scrollHeight;
     view.setBusy(!!running[chat.id]);
+  }
+
+  const liveRow = (chat, text) => text
+    ? h('div', { class: 'msg ai live' }, JA.sidebar.avatar(chat.assistant, 'sm'), h('div', { class: 'msg-col' }, h('div', { class: 'bubble' }, h('div', { class: 'md', html: JA.markdown(text) }))))
+    : h('div', { class: 'msg ai typing live' }, JA.sidebar.avatar(chat.assistant, 'sm'), h('div', { class: 'bubble', 'aria-label': 'AI is typing' }, h('i'), h('i'), h('i')));
+
+  function showLive(chat, control) {
+    if (control.frame) return;
+    control.frame = requestAnimationFrame(() => {
+      control.frame = 0;
+      if (!view || view.chatId !== chat.id || running[chat.id] !== control) return;
+      const stick = view.log.scrollHeight - view.log.scrollTop - view.log.clientHeight < 80;
+      view.log.querySelector('.live')?.replaceWith(liveRow(chat, control.text));
+      if (stick) view.log.scrollTop = view.log.scrollHeight;
+    });
+  }
+
+  /* Reads the reply as it is written: one JSON object per line. */
+  async function streamChat(body, signal, onDelta) {
+    const token = JA.session.token();
+    let res;
+    try {
+      res = await fetch(JA.config.API_BASE + JA.endpoints.chat, { method: 'POST', signal, credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) }, body: JSON.stringify({ ...body, stream: true }) });
+    } catch (e) { if (e.name === 'AbortError') throw e; throw new JA.ApiError('Cannot reach the server. Check your internet and retry.', 0); }
+    if (!res.ok || !res.headers.get('content-type')?.includes('ndjson')) {
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) { JA.session.clear(); location.hash = '#/login'; }
+      if (!res.ok || !data) throw new JA.ApiError(data?.message || `Request failed (${res.status})`, res.status);
+      return data;
+    }
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    let buf = '', result = null;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const data = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+        if (data.error) throw new JA.ApiError(data.error, 502);
+        if (data.delta) onDelta(data.delta);
+        if (data.done) result = data;
+      }
+    }
+    if (!result) throw new JA.ApiError('The connection dropped before the reply finished. Tap Retry.', 0);
+    return result;
   }
 
   async function send(chat, text, files = [], replaceFrom = null) {
@@ -719,6 +819,7 @@ JA.endpoints = {
     const msg = { id: 'local-' + Date.now(), local: true, role: 'user', content: text, files, createdAt: new Date().toISOString(), status: 'sending' };
     msgs.push(msg);
     const control = running[chat.id] = new AbortController();
+    control.text = '';
     paint(chat);
     try {
       for (const f of files) {
@@ -729,11 +830,11 @@ JA.endpoints = {
         Object.assign(f, up.file || up);
       }
       const s = JA.state.settings;
-      const res = await JA.api(JA.endpoints.chat, { method: 'POST', signal: control.signal, body: {
+      const res = await streamChat({
         chatId: chat.draft ? null : chat.id, assistant: chat.assistant, message: text, model: s.model || undefined,
         replaceFrom: replaced.length && !replaced[0].local ? replaced[0].id : undefined,
         attachments: files.map(f => ({ id: f.id || f._id, url: f.url, name: f.name, type: f.type }))
-      } });
+      }, control.signal, delta => { control.text += delta; showLive(chat, control); });
       const reply = typeof res.reply === 'string' ? res.reply : res.reply?.content ?? res.message?.content ?? res.response;
       if (typeof reply !== 'string') throw new JA.ApiError('The server replied without any AI text.');
       msg.status = 'delivered';
@@ -746,7 +847,8 @@ JA.endpoints = {
       notifyDone(reply);
     } catch (e) {
       msg.status = e.name === 'AbortError' ? 'delivered' : 'failed';
-      msg.error = e.name === 'AbortError' ? 'Stopped. No reply was shown.' : e.message;
+      msg.error = e.name === 'AbortError' ? (control.text ? 'Stopped. The partial reply was not saved.' : 'Stopped. No reply was shown.') : e.message;
+      if (control.text) msgs.push({ id: 'local-ai-' + Date.now(), local: true, role: 'assistant', content: control.text, createdAt: new Date().toISOString() });
     }
     delete running[chat.id];
     JA.store.emit();
@@ -1135,7 +1237,7 @@ JA.endpoints = {
         }))) : h('p', { class: 'muted small' }, 'No chats.'))];
     },
     security() {
-      return [group('Sign-in', item('Email OTP authentication', 'Always on. Password login does not exist.', h('span', { class: 'tag' }, 'On'))),
+      return [group('Sign-in', item('Email OTP authentication', 'Always on. A password is optional.', h('span', { class: 'tag' }, 'On'))), JA.passwordCard(),
         group('Backup codes', item('Generate backup codes', '10-digit, single use', button('Generate', () => generate(false), 'primary')), item('Regenerate backup codes', 'Replaces old codes', button('Regenerate', () => generate(true)))),
         group('Active sessions', sessions(), item('Log out from all devices', null, button('Log out all', async () => (await JA.confirmBox('Log out everywhere', 'You will need to sign in again.', 'Log out')) && JA.auth.logout(true), 'danger'))),
         group('Security activity', remote(E().securityLog, 'activity', 'No activity reported.', a => item(a.event || a.title, [JA.date(a.createdAt), JA.time(a.createdAt), a.ip].filter(Boolean).join(' · '))))];
@@ -1169,7 +1271,7 @@ JA.endpoints = {
       } })));
       return [group('Theme', ThemeSelector()),
         group('Look', item('Accent color', null, swatches), select('fontSize', 'Font size', ['small', 'medium', 'large']), select('wallpaper', 'Chat wallpaper', ['stars', 'grid', 'aurora', 'plain']),
-          toggle('compact', 'Compact mode'), toggle('animations', 'Animations', 'Turn off on slower devices'))];
+          toggle('compact', 'Compact mode'), toggle('animations', 'Animations', 'Turn off on slower devices')), group('Designer chat themes', JA.themePicker())];
     },
     ai() {
       const area = h('textarea', { class: 'field', rows: 5, maxlength: 2000, 'aria-label': 'Custom AI instructions', placeholder: 'e.g. Reply in Hinglish and keep code short', value: S().instructions });
@@ -1194,7 +1296,7 @@ JA.endpoints = {
         [['en', 'English'], ['hi', 'हिन्दी (Hindi)'], ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español']].map(([v, l]) => h('option', { value: v, selected: S().language === v }, l)))))];
     },
     help() {
-      const faq = [['Is there a password?', 'No. You sign in with an email OTP or a 10-digit backup code.'], ['Where do I get backup codes?', 'Settings → Security → Generate backup codes.'], ['Why does it say setup required?', 'That feature needs the backend or a key that is not configured yet.']];
+      const faq = [['Is there a password?', 'It is optional. You can sign in with an email OTP, a password or a 10-digit backup code.'], ['Where do I get backup codes?', 'Settings → Security → Generate backup codes.'], ['Why does it say setup required?', 'That feature needs the backend or a key that is not configured yet.']];
       const form = (title, type) => button('Open', () => {
         const area = h('textarea', { class: 'field', rows: 5, 'aria-label': title });
         const m = JA.modal(title, [area, h('div', { class: 'row end' }, button('Send', async () => {
@@ -1239,7 +1341,7 @@ JA.endpoints = {
 (() => {
   const { h } = JA;
   const root = document.getElementById('app');
-  const AUTH = ['login', 'otp', 'backup'];
+  const AUTH = ['login', 'otp', 'backup', 'password', 'signup'];
   let shell = null, current = '';
 
   const parse = () => {
@@ -1256,6 +1358,7 @@ JA.endpoints = {
   }
 
   function content(route, arg) {
+    if (JA.routes[route]) return JA.routes[route](arg);
     if (route === 'explore') return JA.pages.explore();
     if (route === 'profile') return JA.pages.profile();
     if (route === 'settings') return JA.settingsPage.SettingsLayout(arg);
@@ -1280,7 +1383,7 @@ JA.endpoints = {
       return root.replaceChildren(JA.auth.views[route]());
     }
     if (!JA.session.active()) return location.replace('#/login');
-    if (!['chats', 'explore', 'profile', 'settings'].includes(route)) return location.replace('#/chats');
+    if (!['chats', 'explore', 'profile', 'settings', 'people', 'stories', 'pro'].includes(route)) return location.replace('#/chats');
 
     if (!JA.state.loaded) {
       shell = null;
@@ -1294,6 +1397,7 @@ JA.endpoints = {
       root.replaceChildren(shell, h('button', { class: 'icon-btn open-side', 'aria-label': 'Open sidebar', title: 'Open sidebar', onclick: toggleSidebar }, JA.icon('menu')),
         JA.config.PREVIEW ? h('div', { class: 'preview-flag' }, 'Preview mode · sample data · nothing is saved') : '');
     }
+    JA.live.start();
     const main = shell.querySelector('.main');
     main.replaceChildren(content(route, arg));
     shell.classList.remove('drawer');
@@ -1321,11 +1425,12 @@ JA.endpoints = {
   JA.app = { toggleSidebar };
   JA.store.applySettings();
   // Cookie-only sessions: ask the server once before deciding the user is logged out.
-  (async () => {
+  // waits for features.js to load first
+  addEventListener('DOMContentLoaded', async () => {
     if (!JA.session.active()) {
       try { const me = await JA.api(JA.endpoints.me); if (me.user || me.email) JA.session.cookie = true; } catch {}
     }
     render();
-  })();
+  });
 })();
 
