@@ -220,28 +220,3 @@ main { position: relative; z-index: 2; padding: 88px 20px 40px; max-width: 1100p
 @media (prefers-reduced-motion: reduce) {
   .bg span { animation: none; }
 }
-
-/* ---------- University home ---------- */
-body[data-page="home"]{--text:#10213f;--muted:#53627d;--accent:#063b82;--accent2:#0b63c5;--glass:#fff;--border:#d5deee;background:#f3f6fb;color:var(--text)}
-body[data-page="home"] :is(#snow,.bg){display:none}
-body[data-page="home"] .topbar{background:#063b82;color:#fff}
-body[data-page="home"] .topbar :is(.logo,.user){color:#fff;-webkit-text-fill-color:#fff}
-body[data-page="home"] .icon-btn{background:#fff}
-body[data-page="home"] .sidebar{background:#fff}
-.menubar{position:fixed;top:64px;left:0;right:0;z-index:29;display:flex;overflow-x:auto;background:#fff;border-bottom:3px solid #f2b705}
-.menubar button{flex:none;border:0;background:none;padding:12px 16px;color:#063b82;font-weight:600;cursor:pointer}
-.menubar button:hover{background:#e8effa}
-body[data-page="home"] main{max-width:1200px;padding-top:128px}
-body[data-page="home"] .hero{padding:72px 20px;border-radius:18px;color:#fff;background:linear-gradient(rgba(3,30,70,.72),rgba(3,30,70,.72)),var(--ph) center/cover,#063b82}
-body[data-page="home"] .hero p{color:#fff}
-body[data-page="home"] .hero .ghost{color:#fff;border-color:#fff}
-.notice{margin:16px 0;padding:12px 16px;background:#fff3cc;border-left:4px solid #f2b705}
-body[data-page="home"] .panel{color:#fff;cursor:pointer;justify-content:flex-end;font:inherit;background:linear-gradient(transparent 45%,rgba(3,30,70,.92)),var(--ph) center/cover,#063b82}
-.block{margin-top:44px;scroll-margin-top:124px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px}
-.card-u{display:flex;flex-direction:column;padding:0 0 14px;text-align:left;background:#fff;border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer;color:var(--text);transition:transform .2s}
-.card-u:hover{transform:translateY(-4px)}
-.card-u img{width:100%;aspect-ratio:3/2;object-fit:cover;background:#063b82}
-.card-u strong,.card-u span{padding:10px 14px 0}
-.card-u span{color:var(--muted);padding-top:2px}
-body[data-page="home"] :is(.modal .card,.field input,.field textarea,.chat-form input){background:#fff;color:#10213f}
