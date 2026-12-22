@@ -20,9 +20,20 @@
   let control = null;
   const views = new Set();   // functions that refresh the screen that is open
 
+  let lastData = Date.now();
+  function restart() {
+    if (!control) return;
+    control.abort();
+    control = new AbortController();
+    listen(control.signal);
+  }
+  setInterval(() => { if (control && Date.now() - lastData > 70000) { lastData = Date.now(); restart(); } }, 10000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastData > 30000) restart(); });
+
   async function listen(signal) {
     let delay = 1000;
     while (!signal.aborted) {
+      lastData = Date.now();
       try {
         const token = JA.session.token();
         const res = await fetch(JA.config.API_BASE + '/api/events', { signal, credentials: 'include', headers: token ? { Authorization: 'Bearer ' + token } : {} });
@@ -35,6 +46,7 @@
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
+          lastData = Date.now();
           buf += decoder.decode(value, { stream: true });
           let i;
           while ((i = buf.indexOf('\n\n')) >= 0) {
@@ -91,7 +103,7 @@
       if (!c) return;
       call = null;
       if (tellPeer) post(c, 'end').catch(() => {});
-      clearTimeout(c.timer); clearInterval(c.ringer);
+      clearTimeout(c.timer); clearTimeout(c.lost); clearInterval(c.ringer);
       c.stream?.getTracks().forEach(t => t.stop());
       c.pc?.close();
       c.el?.remove();
@@ -131,17 +143,29 @@
 
     async function connect(c) {
       const { iceServers } = await api('/api/calls/config');
-      try { c.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: c.video ? { facingMode: 'user' } : false }); }
-      catch { throw new Error('Allow microphone' + (c.video ? ' and camera' : '') + ' access to make calls.'); }
+      const audio = { echoCancellation: true, noiseSuppression: true };
+      try { c.stream = await navigator.mediaDevices.getUserMedia({ audio, video: c.video ? { facingMode: 'user' } : false }); }
+      catch (e) {
+        // camera busy or refused: continue with voice only
+        try { if (!c.video) throw e; c.stream = await navigator.mediaDevices.getUserMedia({ audio }); toast('Camera not available, voice only', 'error'); }
+        catch { throw new Error('Allow microphone' + (c.video ? ' and camera' : '') + ' access in the browser settings to make calls.'); }
+      }
       if (call !== c) { c.stream.getTracks().forEach(t => t.stop()); throw new Error('Call ended'); }
       c.local.srcObject = c.stream;
       const pc = c.pc = new RTCPeerConnection({ iceServers });
       c.stream.getTracks().forEach(t => pc.addTrack(t, c.stream));
-      pc.ontrack = e => { c.remote.srcObject = e.streams[0]; };
+      pc.ontrack = e => {
+        c.remote.srcObject = e.streams[0] || new MediaStream([e.track]);
+        c.remote.play().catch(() => {   // phone blocked autoplay: one tap starts the sound
+          if (c.el.querySelector('.tap-sound')) return;
+          c.el.append(h('button', { type: 'button', class: 'btn primary tap-sound', onclick: ev => { c.remote.play(); ev.currentTarget.remove(); } }, 'Tap to hear'));
+        });
+      };
       pc.onicecandidate = e => { if (e.candidate) (c.ready ? post(c, 'ice', e.candidate).catch(() => {}) : c.outbox.push(e.candidate)); };
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'connected') { clearTimeout(c.timer); c.status.textContent = 'Connected'; c.el.classList.add('connected'); }
-        if (pc.connectionState === 'failed') end(true, 'Call could not connect on this network.');
+        if (pc.connectionState === 'connected') { clearTimeout(c.timer); clearTimeout(c.lost); c.connected = true; c.status.textContent = 'Connected'; c.el.classList.add('connected'); }
+        if (pc.connectionState === 'disconnected') { c.status.textContent = 'Reconnecting…'; c.lost = setTimeout(() => end(true, 'Call dropped'), 15000); }
+        if (pc.connectionState === 'failed') end(true, 'Call could not connect on this network. A TURN server is needed (see setup).');
       };
       return pc;
     }
@@ -159,10 +183,19 @@
         await pc.setLocalDescription(await pc.createOffer());
         const r = await post(c, 'offer', pc.localDescription);
         if (call !== c) return;
-        if (!r.delivered) return end(false, peer.name + ' is offline right now.');
+        c.assistant = r.assistant;
+        if (r.answerNow || (!r.delivered && r.assistant)) return toAssistant(c);
+        if (!r.delivered) c.status.textContent = peer.name + ' is offline. Ringing in case they open the app…';
         flush(c);
-        c.timer = setTimeout(() => end(true, 'No answer'), 45000);
+        c.timer = setTimeout(() => (c.assistant ? toAssistant(c) : end(true, 'No answer')), c.assistant ? 25000 : 45000);
       } catch (e) { if (call === c) end(!!c.pc, e.message); }
+    }
+
+    /* nobody picked up: the Pro member's AI assistant takes the message */
+    function toAssistant(c) {
+      if (call !== c) return;
+      end(true);
+      assistantCall(c.peer);
     }
 
     async function accept() {
@@ -170,6 +203,7 @@
       clearInterval(c.ringer); clearTimeout(c.timer);
       screen(c, false);
       c.status.textContent = 'Connecting…';
+      c.timer = setTimeout(() => end(true, 'Call could not connect. A TURN server may be needed.'), 30000);
       try {
         const pc = await connect(c);
         await pc.setRemoteDescription(c.offer);
@@ -183,6 +217,7 @@
     async function signal(ev) {
       if (ev.signal === 'taken') { if (call?.id === ev.callId && ev.client !== clientId) end(false); return; }
       if (ev.signal === 'offer') {
+        if (call?.id === ev.callId) return;   // delivered again after a reconnect
         if (call) return post({ id: ev.callId, peer: ev.from, video: ev.video }, 'end').catch(() => {});
         const c = call = { id: ev.callId, peer: ev.from, video: ev.video, offer: ev.data, incoming: true, inbox: early.get(ev.callId) || [], outbox: [] };
         early.delete(ev.callId);
@@ -196,9 +231,15 @@
         return;
       }
       if (ev.from.id !== call.peer.id) return;
-      if (ev.signal === 'end') return end(false, 'Call ended');
+      if (ev.signal === 'end') return !call.incoming && !call.answered && call.assistant ? toAssistant(call) : end(false, 'Call ended');
       if (ev.signal === 'ice') { call.inbox.push(ev.data); if (call.pc?.remoteDescription) await addIce(call); }
-      if (ev.signal === 'answer' && call.pc) { clearTimeout(call.timer); await call.pc.setRemoteDescription(ev.data); await addIce(call); }
+      if (ev.signal === 'answer' && call.pc && !call.answered) {
+        const c = call;
+        c.answered = true; clearTimeout(c.timer); c.status.textContent = 'Connecting…';
+        if (!c.connected) c.timer = setTimeout(() => end(true, 'Call could not connect. A TURN server may be needed.'), 30000);
+        await c.pc.setRemoteDescription(ev.data);
+        await addIce(c);
+      }
     }
 
     addEventListener('pagehide', () => {
@@ -211,6 +252,69 @@
 
     return { start, signal, end };
   })();
+
+  /* ------------------------- AI assistant (call side) ----------------------- */
+  function assistantCall(peer) {
+    document.querySelector('.assistant-call')?.remove();
+    const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, busy = false;
+    const log = h('div', { class: 'assist-log', 'aria-live': 'polite' });
+    const say = text => {
+      if (!window.speechSynthesis) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'hi-IN';
+      speechSynthesis.speak(u);
+    };
+    const line = (who, text) => { log.append(h('p', { class: who }, text)); log.scrollTop = log.scrollHeight; };
+    const input = h('input', { class: 'field', placeholder: 'Type or tap the mic…', 'aria-label': 'Message for assistant', maxlength: 1000 });
+    const close = () => { rec?.abort(); window.speechSynthesis?.cancel(); box.remove(); removeEventListener('hashchange', close); };
+    async function send(text) {
+      text = text.trim();
+      if (!text || busy) return;
+      busy = true; input.value = ''; line('me', text);
+      const r = await JA.attempt(api('/api/dm/' + enc(peer.id), { method: 'POST', body: { content: text, assistantCall: true } }));
+      busy = false;
+      if (!r) return;
+      const reply = r.reply || 'Aapka message save ho gaya hai.';
+      line('bot', reply); say(reply);
+    }
+    const mic = h('button', { type: 'button', class: 'btn outline', onclick: () => {
+      if (rec) return rec.stop();
+      if (!Speech) return toast('Voice input is not supported here. Please type.', 'error');
+      window.speechSynthesis?.cancel();
+      rec = new Speech(); rec.lang = 'hi-IN';
+      rec.onresult = e => send(e.results[0][0].transcript);
+      rec.onerror = () => toast('Could not hear you. Try again or type.', 'error');
+      rec.onend = () => { rec = null; mic.textContent = '🎤 Speak'; };
+      rec.start(); mic.textContent = 'Listening…';
+    } }, '🎤 Speak');
+    const box = h('div', { class: 'assistant-call', role: 'dialog', 'aria-label': 'AI assistant of ' + peer.name },
+      face(peer, 'xl', true), h('h2', {}, peer.name), h('p', { class: 'muted' }, '🤖 AI assistant is answering'), log,
+      h('form', { onsubmit: e => { e.preventDefault(); send(input.value); } }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Send')),
+      h('div', { class: 'row' }, mic, h('button', { type: 'button', class: 'btn danger', onclick: close }, 'End')));
+    document.body.append(box);
+    addEventListener('hashchange', close);
+    const hello = `Namaste. ${peer.name} abhi available nahi hain. Main unka AI assistant hoon. Apna message boliye.`;
+    line('bot', hello); say(hello);
+  }
+
+  /* --------------------------- assistant settings --------------------------- */
+  function assistantCard() {
+    const card = h('div', { class: 'card pro-card' }, h('h3', {}, '🤖 AI Assistant'), JA.skeleton(2));
+    api('/api/assistant').then(a => {
+      const on = h('input', { type: 'checkbox', class: 'switch', 'aria-label': 'AI Assistant on', checked: a.on });
+      const calls = h('input', { type: 'checkbox', class: 'switch', 'aria-label': 'Answer calls', checked: a.calls });
+      const mode = h('select', { class: 'field', 'aria-label': 'When to reply' },
+        h('option', { value: 'away', selected: a.mode === 'away' }, 'Only when I am away'), h('option', { value: 'always', selected: a.mode === 'always' }, 'Always'));
+      const note = h('textarea', { class: 'field', rows: 3, maxlength: 500, 'aria-label': 'Notes for the assistant', placeholder: 'e.g. Main office me hoon, shaam 7 baje free hoon. Hinglish me reply karo.', value: a.note });
+      const item = (label, control) => h('div', { class: 'item' }, h('span', {}, label), control);
+      card.replaceChildren(h('h3', {}, '🤖 AI Assistant'),
+        h('p', { class: 'muted small' }, 'Replies to People chat in your style while you are away. Others see an "AI assistant" label. Check its replies, it can make mistakes.'),
+        item('Assistant on', on), item('When to reply', mode), item('Answer calls I miss', calls), note,
+        h('button', { class: 'btn primary', onclick: () => JA.attempt(api('/api/assistant', { method: 'PUT', body: { on: on.checked, mode: mode.value, calls: calls.checked, note: note.value } }), 'Assistant saved') }, 'Save'));
+    }).catch(e => card.replaceChildren(h('p', { class: 'muted' }, e.message)));
+    return card;
+  }
 
   /* ------------------------------ themes data ------------------------------ */
   /* The first ten are written in features.css. The rest are built here:
@@ -383,7 +487,7 @@
       .map(([emoji, n]) => h('button', { type: 'button', class: 'chip' + (m.reactions.some(r => r.mine && r.emoji === emoji) ? ' mine' : ''),
         onclick: () => me().pro && react(m, m.reactions.some(r => r.mine && r.emoji === emoji) ? '' : emoji) }, emoji + (n > 1 ? ' ' + n : ''))) : [];
     const bubbleFor = m => {
-      const bubble = h('div', { class: 'bubble holdable' }, m.file && media(m.file), m.content && h('div', { class: 'text' }, m.content),
+      const bubble = h('div', { class: 'bubble holdable' }, m.auto && h('small', { class: 'auto-tag' }, '🤖 AI assistant'), m.file && media(m.file), m.content && h('div', { class: 'text' }, m.content),
         h('footer', {}, h('time', {}, JA.time(m.createdAt)), m.mine && h('span', { class: 'ticks', title: m.read ? 'Seen' : 'Sent' }, m.read ? '✓✓' : '✓')));
       onHold(bubble, () => reactionBar(bubble, m.id));
       return bubble;
@@ -553,11 +657,24 @@
   /* ---------------------------------- Pro ---------------------------------- */
   function pro() {
     const main = h('div', { class: 'card pro-card' }, JA.skeleton(3));
-    const adminBox = h('div');
-    const root = page('Just AI Pro', main, adminBox);
+    const adminBox = h('div'), extras = h('div');
+    const root = page('Just AI Pro', main, extras, adminBox);
 
+    const proExtras = p => {
+      if (!p.pro) return extras.replaceChildren();
+      if (extras.firstChild) return;
+      const c = p.contact;
+      extras.replaceChildren(h('div', { class: 'card pro-card' }, h('h3', {}, '🎮 Pro games'), h('a', { class: 'btn primary', href: 'game.html' }, 'Play games')),
+        assistantCard(),
+        c ? h('div', { class: 'card pro-card' }, h('h3', {}, '📞 Admin direct contact'),
+          h('a', { class: 'btn outline', href: 'tel:+91' + c.phone }, 'Call ' + c.phone),
+          h('a', { class: 'btn outline', href: 'mailto:' + c.email }, c.email),
+          h('a', { class: 'btn outline', href: 'https://instagram.com/' + enc(c.instagram), target: '_blank', rel: 'noopener' }, 'Instagram: ' + c.instagram)) : '');
+    };
     const load = () => api('/api/pro').then(p => {
-      const features = h('ul', { class: 'pro-list' }, h('li', {}, `🎨 ${THEMES.length - 1} designer chat themes`), h('li', {}, '😍 Hold a message to react (People chat)'), h('li', {}, '🤖 OpenAI Bot in AI chat'));
+      proExtras(p);
+      const features = h('ul', { class: 'pro-list' }, h('li', {}, `🎨 ${THEMES.length - 1} designer chat themes`), h('li', {}, '😍 Hold a message to react (People chat)'), h('li', {}, '🤖 OpenAI Bot in AI chat'),
+        h('li', {}, '🧠 AI Assistant replies for you when you are away'), h('li', {}, '🎮 Pro games'), h('li', {}, '📞 Direct contact with the admin'));
       if (p.pro) return main.replaceChildren(h('h3', {}, '✅ Pro is active'), h('p', {}, 'Valid till ' + JA.date(p.proUntil)), features,
         h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/settings/appearance' }, 'Choose a theme'), h('button', { class: 'btn outline', onclick: () => JA.sidebar.newChat('openai') }, 'Chat with OpenAI Bot')));
       const utr = h('input', { class: 'field', placeholder: 'UPI transaction ID (UTR)', 'aria-label': 'UPI transaction ID', maxlength: 40 });
