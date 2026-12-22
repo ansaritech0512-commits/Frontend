@@ -1,509 +1,399 @@
-/* ===== People chat, calls, stories, Pro, designer themes ===== */
-(() => {
-  const { h, icon, iconBtn, toast } = JA;
-  const api = (path, opts) => JA.api(path, opts);
-  const me = () => JA.state.user || {};
-  const enc = encodeURIComponent;
-  const clientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+/** People chat, calls (WebRTC signalling), stories, Pro plan and media links. */
+'use strict';
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const { GridFSBucket, ObjectId, Binary } = require('mongodb');
 
-  const face = (user, size = '') => h('span', { class: 'avatar user ' + size },
-    user.avatar ? h('img', { src: JA.fileUrl(user.avatar), alt: '' }) : (user.name || user.username || 'U')[0].toUpperCase());
+const MIN = 60 * 1000, DAY = 24 * 60 * MIN;
+const STORY_MAX_SECONDS = 300;
 
-  const page = (title, ...body) => JA.pages.page(title, ...body);
-
-  /* ---------------------------- live connection ---------------------------- */
-  let control = null;
-  const views = new Set();   // functions that refresh the screen that is open
-
-  async function listen(signal) {
-    let delay = 1000;
-    while (!signal.aborted) {
-      try {
-        const token = JA.session.token();
-        const res = await fetch(JA.config.API_BASE + '/api/events', { signal, credentials: 'include', headers: token ? { Authorization: 'Bearer ' + token } : {} });
-        if (res.status === 401) return;
-        if (!res.ok) throw new Error('events ' + res.status);
-        delay = 1000;
-        views.forEach(fn => fn({ type: 'reconnect' }));
-        const reader = res.body.getReader(), decoder = new TextDecoder();
-        let buf = '';
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          let i;
-          while ((i = buf.indexOf('\n\n')) >= 0) {
-            const block = buf.slice(0, i); buf = buf.slice(i + 2);
-            if (block.startsWith('data: ')) onEvent(JSON.parse(block.slice(6)));
-          }
-        }
-      } catch { if (signal.aborted) return; }
-      await new Promise(r => setTimeout(r, delay));
-      delay = Math.min(delay * 2, 20000);
-    }
+/* QR photo kept next to the code: qr.png, qr.jpg, qr.jpeg or qr.webp */
+function qrFile() {
+  for (const [name, type] of [['qr.png', 'image/png'], ['qr.jpg', 'image/jpeg'], ['qr.jpeg', 'image/jpeg'], ['qr.webp', 'image/webp']]) {
+    try { return { data: { buffer: fs.readFileSync(path.join(__dirname, name)) }, type, name }; } catch { /* not there */ }
   }
+  return null;
+}
 
-  async function refreshMe() {
-    const r = await JA.attempt(api(JA.endpoints.me));
-    if (!r?.user) return;
-    JA.state.user = r.user;
-    JA.store.applySettings();
-    JA.store.emit();
-  }
+module.exports = function features(ctx) {
+  const { C, env, mac, safeEqual, uid, str, h, fail, limit, escapeRe, notify } = ctx;
+  const STORY_MAX = (Number(env.STORY_MAX_MB) || 100) * 1024 * 1024;
+  const STORY_QUOTA = (Number(env.STORY_QUOTA_MB) || 200) * 1024 * 1024;
+  const PRO_PRICE = Number(env.PRO_PRICE) || 99;
+  const PRO_DAYS = Number(env.PRO_DAYS) || 30;
+  const admins = (env.ADMIN_EMAILS || '').toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  const isAdmin = u => admins.includes(u.email);
+  const isPro = u => !!u.proUntil && u.proUntil > new Date();
+  // a QR uploaded in the app wins over the file in the code folder
+  const proQr = async () => (await C('config').findOne({ _id: 'pro' }))?.qr || qrFile();
+  const bucket = () => new GridFSBucket(ctx.db(), { bucketName: 'stories_fs' });
+  const own = req => ({ userId: req.user._id });
 
-  function onEvent(ev) {
-    if (ev.type === 'call') return Call.signal(ev);
-    if (ev.type === 'pro') { refreshMe().then(() => { if (me().pro) toast('Just AI Pro is active 🎉', 'ok'); views.forEach(fn => fn(ev)); }); return; }
-    if (ev.type === 'admin-payment') toast('New Pro payment to check', 'info');
-    if (ev.type === 'dm' && !ev.message.mine && ev.message.kind !== 'call' && !location.hash.startsWith('#/people/' + ev.from)) toast('New message in People', 'info');
-    views.forEach(fn => fn(ev));
-  }
+  /* ---- signed media links: work in <img>/<video> even when the website is on another domain ---- */
+  const media = (kind, id) => {
+    const e = (Math.floor(Date.now() / DAY) + 3) * DAY;
+    return `/api/media/${kind}/${id}?e=${e}&s=${mac(`media:${kind}:${id}:${e}`)}`;
+  };
+  const avatarUrl = u => {
+    const m = /^\/api\/uploads\/([\w-]+)$/.exec(u.avatar || '');
+    return m ? media('file', m[1]) : u.avatar || '';
+  };
+  const card = u => ({ id: u._id, name: u.name, username: u.username, bio: u.bio, avatar: avatarUrl(u), online: live.has(u._id) });
 
-  JA.live = {
-    start() {
-      if (control || JA.config.PREVIEW) return;
-      control = new AbortController();
-      listen(control.signal);
-    },
-    stop() { control?.abort(); control = null; views.clear(); Call.end(false); }
+  /* ---- live events (one server instance; kept in memory) ---- */
+  const live = new Map();   // userId -> Set of open responses
+  const emit = (userId, event) => {
+    const set = live.get(userId);
+    set?.forEach(res => res.write(`data: ${JSON.stringify(event)}\n\n`));
+    return !!set?.size;
   };
 
-  /* a view stays subscribed only while its element is on screen */
-  function watch(el, fn) {
-    const run = ev => (el.isConnected ? fn(ev) : views.delete(run));
-    views.add(run);
+  async function sendRange(req, res, { size, type, name, stream }) {
+    const inline = /^(image\/(png|jpeg|gif|webp)|video\/[\w.+-]+|audio\/[\w.+-]+)$/.test(type);
+    res.set({ 'Content-Type': inline ? type : 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Cache-Control': 'private, max-age=3600',
+      'Cross-Origin-Resource-Policy': 'cross-origin', 'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` });
+    let start = 0, end = size - 1;
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (range && (range[1] || range[2])) {
+      if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end, Number(range[2])); }
+      else start = Math.max(0, size - Number(range[2]));
+      if (start > end) return res.status(416).set('Content-Range', `bytes */${size}`).end();
+      res.status(206).set('Content-Range', `bytes ${start}-${end}/${size}`);
+    }
+    res.set('Content-Length', String(size ? end - start + 1 : 0));
+    stream(start, end);
   }
 
-  /* --------------------------------- calls --------------------------------- */
-  const Call = (() => {
-    let call = null;
-    const early = new Map();   // ICE candidates that arrive before the offer
-
-    const post = (c, signal, data) => api('/api/calls/signal', { method: 'POST', body: { to: c.peer.id, signal, callId: c.id, video: c.video, client: clientId, data } });
-
-    function end(tellPeer = true, message) {
-      const c = call;
-      if (!c) return;
-      call = null;
-      if (tellPeer) post(c, 'end').catch(() => {});
-      clearTimeout(c.timer); clearInterval(c.ringer);
-      c.stream?.getTracks().forEach(t => t.stop());
-      c.pc?.close();
-      c.el?.remove();
-      if (message) toast(message, 'info');
-    }
-
-    function beep() {
-      try {
-        const ctx = new AudioContext(), o = ctx.createOscillator(), g = ctx.createGain();
-        g.gain.value = .08; o.connect(g).connect(ctx.destination); o.frequency.value = 520; o.start(); o.stop(ctx.currentTime + .5);
-        o.onended = () => ctx.close();
-      } catch { /* sound blocked */ }
-    }
-
-    function screen(c, ringing) {
-      const remote = h('video', { class: 'remote', autoplay: true, playsinline: true });
-      const local = h('video', { class: 'local', autoplay: true, playsinline: true });
-      local.muted = true;
-      const status = h('p', { class: 'call-status' }, ringing ? `Incoming ${c.video ? 'video' : 'voice'} call…` : 'Calling…');
-      const round = (name, label, fn, kind = '') => h('button', { type: 'button', class: 'call-btn ' + kind, 'aria-label': label, title: label, onclick: fn }, icon(name), h('small', {}, label));
-      const flip = (kind, button) => {
-        const track = c.stream?.getTracks().find(t => t.kind === kind);
-        if (!track) return;
-        track.enabled = !track.enabled;
-        button.classList.toggle('off', !track.enabled);
-      };
-      const bar = h('div', { class: 'call-bar' }, ringing
-        ? [round('phone', 'Accept', () => accept(), 'ok'), round('close', 'Decline', () => end(true), 'bad')]
-        : [round('mic', 'Mute', e => flip('audio', e.currentTarget)), c.video && round('video', 'Camera', e => flip('video', e.currentTarget)), round('phone', 'End', () => end(true), 'bad')]);
-      const el = h('div', { class: 'call-screen' + (c.video ? '' : ' voice'), role: 'dialog', 'aria-label': 'Call with ' + c.peer.name },
-        remote, h('div', { class: 'call-who' }, face(c.peer, 'xl'), h('h2', {}, c.peer.name), status), local, bar);
-      c.el?.remove();
-      Object.assign(c, { el, remote, local, status });
-      if (c.stream) local.srcObject = c.stream;
-      document.body.append(el);
-    }
-
-    async function connect(c) {
-      const { iceServers } = await api('/api/calls/config');
-      try { c.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: c.video ? { facingMode: 'user' } : false }); }
-      catch { throw new Error('Allow microphone' + (c.video ? ' and camera' : '') + ' access to make calls.'); }
-      if (call !== c) { c.stream.getTracks().forEach(t => t.stop()); throw new Error('Call ended'); }
-      c.local.srcObject = c.stream;
-      const pc = c.pc = new RTCPeerConnection({ iceServers });
-      c.stream.getTracks().forEach(t => pc.addTrack(t, c.stream));
-      pc.ontrack = e => { c.remote.srcObject = e.streams[0]; };
-      pc.onicecandidate = e => { if (e.candidate) (c.ready ? post(c, 'ice', e.candidate).catch(() => {}) : c.outbox.push(e.candidate)); };
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'connected') { clearTimeout(c.timer); c.status.textContent = 'Connected'; c.el.classList.add('connected'); }
-        if (pc.connectionState === 'failed') end(true, 'Call could not connect on this network.');
-      };
-      return pc;
-    }
-
-    const flush = c => { c.ready = true; c.outbox.splice(0).forEach(x => post(c, 'ice', x).catch(() => {})); };
-    const addIce = async c => { for (const x of c.inbox.splice(0)) await c.pc.addIceCandidate(x).catch(() => {}); };
-
-    async function start(peer, video) {
-      if (call) return toast('You are already in a call', 'error');
-      if (!window.RTCPeerConnection || !navigator.mediaDevices) return toast('Calls are not supported in this browser (HTTPS is required).', 'error');
-      const c = call = { id: Math.random().toString(36).slice(2) + Date.now().toString(36), peer, video, inbox: [], outbox: [] };
-      screen(c, false);
-      try {
-        const pc = await connect(c);
-        await pc.setLocalDescription(await pc.createOffer());
-        const r = await post(c, 'offer', pc.localDescription);
-        if (call !== c) return;
-        if (!r.delivered) return end(false, peer.name + ' is offline right now.');
-        flush(c);
-        c.timer = setTimeout(() => end(true, 'No answer'), 45000);
-      } catch (e) { if (call === c) end(!!c.pc, e.message); }
-    }
-
-    async function accept() {
-      const c = call;
-      clearInterval(c.ringer); clearTimeout(c.timer);
-      screen(c, false);
-      c.status.textContent = 'Connecting…';
-      try {
-        const pc = await connect(c);
-        await pc.setRemoteDescription(c.offer);
-        await addIce(c);
-        await pc.setLocalDescription(await pc.createAnswer());
-        await post(c, 'answer', pc.localDescription);
-        flush(c);
-      } catch (e) { if (call === c) end(true, e.message); }
-    }
-
-    async function signal(ev) {
-      if (ev.signal === 'taken') { if (call?.id === ev.callId && ev.client !== clientId) end(false); return; }
-      if (ev.signal === 'offer') {
-        if (call) return post({ id: ev.callId, peer: ev.from, video: ev.video }, 'end').catch(() => {});
-        const c = call = { id: ev.callId, peer: ev.from, video: ev.video, offer: ev.data, incoming: true, inbox: early.get(ev.callId) || [], outbox: [] };
-        early.delete(ev.callId);
-        screen(c, true);
-        beep(); c.ringer = setInterval(beep, 1500);
-        c.timer = setTimeout(() => end(false, 'Missed call from ' + c.peer.name), 45000);
-        return;
+  /* ----------------------------- public routes ---------------------------- */
+  function publicRoutes(app) {
+    app.get('/api/media/:kind/:id', h(async (req, res) => {
+      const { kind, id } = req.params, e = str(req.query.e, 20);
+      if (!(Number(e) > Date.now()) || !safeEqual(str(req.query.s, 64), mac(`media:${kind}:${id}:${e}`))) fail(403, 'Link expired. Refresh the page.');
+      if (kind === 'story') {
+        const s = await C('stories').findOne({ _id: id, expiresAt: { $gt: new Date() } });
+        if (!s?.fileId) fail(404, 'Story not found.');
+        return sendRange(req, res, { size: s.size, type: s.type, name: s.name,
+          stream: (start, end) => bucket().openDownloadStream(s.fileId, { start, end: end + 1 }).on('error', () => res.destroy()).pipe(res) });
       }
-      if (!call || call.id !== ev.callId) {
-        if (ev.signal === 'ice') early.set(ev.callId, [...(early.get(ev.callId) || []), ev.data]);
-        return;
-      }
-      if (ev.from.id !== call.peer.id) return;
-      if (ev.signal === 'end') return end(false, 'Call ended');
-      if (ev.signal === 'ice') { call.inbox.push(ev.data); if (call.pc?.remoteDescription) await addIce(call); }
-      if (ev.signal === 'answer' && call.pc) { clearTimeout(call.timer); await call.pc.setRemoteDescription(ev.data); await addIce(call); }
-    }
-
-    addEventListener('pagehide', () => {
-      if (!call) return;
-      const token = JA.session.token();
-      fetch(JA.config.API_BASE + '/api/calls/signal', { method: 'POST', keepalive: true, credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
-        body: JSON.stringify({ to: call.peer.id, signal: 'end', callId: call.id, client: clientId }) });
-    });
-
-    return { start, signal, end };
-  })();
-
-  /* ------------------------------ people chat ------------------------------ */
-  const drafts = {};
-
-  function people(userId) {
-    const listBox = h('div', { class: 'people-list-scroll' }, JA.skeleton(3));
-    const results = h('div');
-    const find = h('input', { class: 'field', type: 'search', placeholder: 'Find by username or email', 'aria-label': 'Find people' });
-    const convo = h('div', { class: 'people-chat' }, h('div', { class: 'welcome' }, JA.logo('xl'), h('h3', {}, 'People'), h('p', { class: 'muted' }, 'Search a username or email to start chatting.')));
-    const root = h('section', { class: 'people' + (userId ? ' open' : '') },
-      h('div', { class: 'people-list' },
-        h('header', { class: 'page-head' }, h('a', { class: 'icon-btn only-mobile', href: '#/chats', 'aria-label': 'Back' }, icon('back')), h('h2', {}, 'People')),
-        h('div', { class: 'people-find' }, find, me().username && h('small', {}, 'Your username: @' + me().username)), results, listBox),
-      convo);
-
-    const row = (user, sub, unread) => h('a', { class: 'result' + (user.id === userId ? ' on' : ''), href: '#/people/' + user.id },
-      face(user), h('span', {}, h('strong', {}, user.name), h('small', {}, sub)),
-      unread ? h('b', { class: 'badge' }, String(unread)) : h('small', { class: user.online ? 'online' : 'offline' }, user.online ? '●' : ''));
-
-    const loadThreads = () => api('/api/dm').then(r => listBox.replaceChildren(...(r.threads.length
-      ? r.threads.map(t => row(t.user, t.last, t.user.id === userId ? 0 : t.unread))
-      : [h('p', { class: 'muted small empty' }, 'No conversations yet.')])))
-      .catch(e => listBox.replaceChildren(h('p', { class: 'muted small empty' }, e.message)));
-
-    let timer;
-    find.addEventListener('input', () => {
-      clearTimeout(timer);
-      timer = setTimeout(async () => {
-        const q = find.value.trim();
-        if (q.length < 3) return results.replaceChildren();
-        const r = await JA.attempt(api('/api/users/search?q=' + enc(q)));
-        if (r && q === find.value.trim()) results.replaceChildren(...(r.users.length ? r.users.map(u => row(u, '@' + u.username)) : [h('p', { class: 'muted small empty' }, 'No user found')]));
-      }, 300);
-    });
-
-    let open = null;
-    if (userId) open = conversation(userId, convo);
-    loadThreads();
-    watch(root, ev => {
-      if (ev.type === 'dm') { if (ev.from === userId) open.load(); loadThreads(); }
-      else if ((ev.type === 'dm-delete' || ev.type === 'read') && ev.from === userId) { open.load(); loadThreads(); }
-      else if (ev.type === 'reconnect') { open?.load(); loadThreads(); }
-    });
-    return root;
-  }
-
-  function conversation(userId, box) {
-    const head = h('header', { class: 'chat-head' }), log = h('div', { class: 'log', 'aria-live': 'polite' }, JA.skeleton(3));
-    const area = h('textarea', { rows: 1, placeholder: 'Message…', 'aria-label': 'Message', value: drafts[userId] || '' });
-    area.addEventListener('input', () => { drafts[userId] = area.value; });
-    let sending = false;
-
-    async function sendMessage(body) {
-      const r = await JA.attempt(api('/api/dm/' + enc(userId), { method: 'POST', body }));
-      if (r) load();
-      return !!r;
-    }
-    async function submit() {
-      const content = area.value.trim();
-      if (!content || sending) return;
-      sending = true;
-      if (await sendMessage({ content })) { area.value = ''; drafts[userId] = ''; }
-      sending = false; area.focus();
-    }
-    area.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && JA.state.settings.enterToSend) { e.preventDefault(); submit(); } });
-
-    const attach = iconBtn('clip', 'Send file, photo or video (10 MB)', () => {
-      const input = h('input', { type: 'file' });
-      input.onchange = async () => {
-        const file = input.files[0];
-        if (!file) return;
-        if (file.size > 10 * 1048576) return toast('File is larger than 10 MB', 'error');
-        const form = new FormData(); form.append('file', file);
-        toast('Uploading…');
-        const up = await JA.attempt(api(JA.endpoints.upload, { method: 'POST', body: form }));
-        if (up) sendMessage({ fileId: up.id });
-      };
-      input.click();
-    });
-    const composer = h('div', { class: 'composer' }, h('div', { class: 'composer-row' }, area, attach, iconBtn('send', 'Send', submit, 'send')));
-    box.replaceChildren(h('section', { class: 'chat' }, head, log, composer));
-
-    const media = f => {
-      const src = JA.fileUrl(f.url);
-      if (/^image\/(png|jpe?g|gif|webp)$/.test(f.type)) return h('a', { href: src, target: '_blank', rel: 'noopener' }, h('img', { class: 'att-img', src, alt: f.name }));
-      if (f.type.startsWith('video/')) return h('video', { class: 'att-img', src, controls: true, playsinline: true, preload: 'metadata' });
-      if (f.type.startsWith('audio/')) return h('audio', { src, controls: true, preload: 'metadata' });
-      return h('a', { class: 'att', href: src, download: f.name }, icon('file'), f.name);
-    };
-
-    let drawn = '';
-    function draw(data) {
-      const u = data.user;
-      head.replaceChildren(
-        h('a', { class: 'icon-btn only-mobile', href: '#/people', 'aria-label': 'Back to people' }, icon('back')), face(u),
-        h('div', { class: 'who' }, h('h2', {}, u.name), h('small', {}, h('b', { class: u.online ? 'online' : 'offline' }, u.online ? 'Online' : 'Offline'), ' • @' + u.username)),
-        iconBtn('phone', 'Voice call', () => Call.start(u, false)), iconBtn('video', 'Video call', () => Call.start(u, true)),
-        iconBtn('more', 'More', e => { e.stopPropagation(); JA.menu(e.currentTarget, [[data.blockedByMe ? 'Unblock user' : 'Block user', 'lock', async () => {
-          if (await JA.attempt(api(`/api/dm/${enc(userId)}/block`, { method: 'POST', body: { block: !data.blockedByMe } }), data.blockedByMe ? 'Unblocked' : 'Blocked')) load();
-        }]]); }));
-      const key = JSON.stringify(data.messages.map(m => [m.id, m.read]));
-      if (key === drawn) return;   // do not restart videos that are playing
-      drawn = key;
-      log.replaceChildren(...(data.messages.length ? data.messages.map(m => h('article', { class: 'msg ' + (m.mine ? 'mine' : 'ai') },
-        h('div', { class: 'msg-col' }, h('div', { class: 'bubble' }, m.file && media(m.file), m.content && h('div', { class: 'text' }, m.content),
-          h('footer', {}, h('time', {}, JA.time(m.createdAt)), m.mine && h('span', { class: 'ticks', title: m.read ? 'Seen' : 'Sent' }, m.read ? '✓✓' : '✓')))),
-        m.mine && iconBtn('trash', 'Delete message', async () => {
-          if (await JA.confirmBox('Delete message', 'Delete for both of you?', 'Delete') && await JA.attempt(api('/api/dm/message/' + enc(m.id), { method: 'DELETE' }))) load();
-        }, 'dm-del'))) : [h('div', { class: 'empty' }, h('p', {}, 'Say hello 👋'))]));
-      log.scrollTop = log.scrollHeight;
-    }
-    const load = () => api('/api/dm/' + enc(userId)).then(draw).catch(e => log.replaceChildren(h('p', { class: 'empty' }, e.message)));
-    load();
-    return { load };
-  }
-
-  /* -------------------------------- stories -------------------------------- */
-  const mediaLength = file => new Promise(resolve => {
-    const el = document.createElement(file.type.startsWith('audio/') ? 'audio' : 'video');
-    const done = v => { URL.revokeObjectURL(el.src); resolve(v); };
-    el.preload = 'metadata';
-    el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? el.duration : 0);
-    el.onerror = () => done(0);
-    el.src = URL.createObjectURL(file);
-  });
-
-  function upload(file, caption, duration, progress) {
-    return new Promise((resolve, reject) => {
-      const x = new XMLHttpRequest(), token = JA.session.token();
-      x.open('POST', `${JA.config.API_BASE}/api/stories?name=${enc(file.name)}&caption=${enc(caption)}&duration=${Math.round(duration)}`);
-      x.withCredentials = true;
-      if (token) x.setRequestHeader('Authorization', 'Bearer ' + token);
-      x.setRequestHeader('Content-Type', file.type && file.type !== 'application/json' ? file.type : 'application/octet-stream');
-      x.upload.onprogress = e => e.lengthComputable && progress(Math.round(e.loaded / e.total * 100));
-      x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch {} x.status < 300 ? resolve(d) : reject(new Error(d.message || 'Upload failed')); };
-      x.onerror = () => reject(new Error('Upload failed. Check the connection and file size.'));
-      x.send(file);
-    });
-  }
-
-  function addStory() {
-    const text = h('textarea', { class: 'field', rows: 3, maxlength: 700, placeholder: 'Write a text story…', 'aria-label': 'Text story' });
-    const file = h('input', { type: 'file', 'aria-label': 'Photo, video or file' });
-    const caption = h('input', { class: 'field', maxlength: 200, placeholder: 'Caption (optional)', 'aria-label': 'Caption' });
-    const note = h('p', { class: 'muted small' }, 'Photo, video, audio or any file. Video/audio up to 5 minutes. It disappears after 24 hours.');
-    const share = h('button', { class: 'btn primary', onclick: async () => {
-      const f = file.files[0];
-      if (!f && !text.value.trim()) return toast('Choose a file or write something', 'error');
-      share.disabled = true;
-      try {
-        if (f) {
-          let length = 0;
-          if (/^(video|audio)\//.test(f.type)) length = await mediaLength(f);
-          if (length > 301) throw new Error('Story can be at most 5 minutes long.');
-          await upload(f, caption.value.trim(), length, p => { note.textContent = `Uploading… ${p}%`; });
-        } else await api('/api/stories/text', { method: 'POST', body: { text: text.value.trim() } });
-        toast('Story added', 'ok'); m.close();
-      } catch (e) { toast(e.message, 'error'); note.textContent = e.message; share.disabled = false; }
-    } }, 'Share story');
-    const m = JA.modal('Add story', h('div', { class: 'stack' }, file, caption, h('p', { class: 'muted small' }, 'or'), text, note, share));
-  }
-
-  function viewStories(entry) {
-    let i = 0, timer;
-    const bars = h('div', { class: 'story-bars' }), stage = h('div', { class: 'story-stage' }), info = h('div', { class: 'story-info' });
-    const close = () => { clearTimeout(timer); box.remove(); removeEventListener('hashchange', close); };
-    const go = step => { i += step; if (i < 0) i = 0; i >= entry.stories.length ? close() : show(); };
-    const box = h('div', { class: 'story-view', role: 'dialog', 'aria-label': 'Story' }, bars,
-      h('header', {}, face(entry.user, 'sm'), info,
-        entry.mine && iconBtn('trash', 'Delete story', async () => {
-          const s = entry.stories[i];
-          clearTimeout(timer);
-          if (await JA.confirmBox('Delete story', 'Remove this story?', 'Delete') && await JA.attempt(api('/api/stories/' + enc(s.id), { method: 'DELETE' }), 'Story removed')) close();
-        }),
-        iconBtn('close', 'Close', close)),
-      stage,
-      h('div', { class: 'story-nav' }, iconBtn('back', 'Previous', () => go(-1)), iconBtn('right', 'Next', () => go(1))));
-    function show() {
-      clearTimeout(timer);
-      const s = entry.stories[i], src = s.url && JA.fileUrl(s.url);
-      bars.replaceChildren(...entry.stories.map((_, n) => h('i', { class: n <= i ? 'on' : '' })));
-      info.replaceChildren(h('strong', {}, entry.user.name), h('small', {}, new Date(s.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })));
-      const later = () => { timer = setTimeout(() => go(1), 6000); };
-      let body;
-      if (s.type === 'text') { body = h('div', { class: 'story-text' }, s.text); later(); }
-      else if (/^image\/(png|jpe?g|gif|webp)$/.test(s.type)) { body = h('img', { src, alt: s.caption || s.name }); later(); }
-      else if (/^(video|audio)\//.test(s.type)) body = h(s.type.startsWith('video/') ? 'video' : 'audio', { src, controls: true, autoplay: true, playsinline: true, onended: () => go(1) });
-      else body = h('a', { class: 'btn outline', href: src, download: s.name }, icon('file'), s.name);
-      stage.replaceChildren(body, s.caption ? h('p', { class: 'story-caption' }, s.caption) : '');
-    }
-    addEventListener('hashchange', close);
-    document.body.append(box);
-    show();
-  }
-
-  function stories() {
-    const box = h('div', { class: 'card' }, JA.skeleton(3));
-    const root = page('Stories', h('button', { class: 'btn primary', onclick: addStory }, icon('plus'), 'Add story'), box,
-      h('p', { class: 'muted small' }, 'Your stories are visible to people you have chatted with, for 24 hours.'));
-    const load = () => api('/api/stories').then(r => box.replaceChildren(...(r.people.length ? r.people.map(p =>
-      h('button', { class: 'result story-row', onclick: () => viewStories(p) }, h('span', { class: 'ring' }, face(p.user)),
-        h('span', {}, h('strong', {}, p.mine ? 'My story' : p.user.name), h('small', {}, `${p.stories.length} · ${JA.time(p.stories.at(-1).createdAt)}`))))
-      : [h('p', { class: 'muted small' }, 'No stories in the last 24 hours.')]))).catch(e => box.replaceChildren(h('p', { class: 'muted' }, e.message)));
-    load();
-    watch(root, ev => (ev.type === 'story' || ev.type === 'reconnect') && load());
-    return root;
-  }
-
-  /* ---------------------------------- Pro ---------------------------------- */
-  function pro() {
-    const main = h('div', { class: 'card pro-card' }, JA.skeleton(3));
-    const adminBox = h('div');
-    const root = page('Just AI Pro', main, adminBox);
-
-    const load = () => api('/api/pro').then(p => {
-      const features = h('ul', { class: 'pro-list' }, h('li', {}, '🎨 Designer chat themes'), h('li', {}, '🤖 OpenAI Bot in AI chat'));
-      if (p.pro) return main.replaceChildren(h('h3', {}, '✅ Pro is active'), h('p', {}, 'Valid till ' + JA.date(p.proUntil)), features,
-        h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/settings/appearance' }, 'Choose a theme'), h('button', { class: 'btn outline', onclick: () => JA.sidebar.newChat('openai') }, 'Chat with OpenAI Bot')));
-      const utr = h('input', { class: 'field', placeholder: 'UPI transaction ID (UTR)', 'aria-label': 'UPI transaction ID', maxlength: 40 });
-      const upi = p.upiId && `upi://pay?pa=${enc(p.upiId)}&pn=${enc(p.upiName)}&am=${p.price}&cu=INR&tn=${enc('Just AI Pro')}`;
-      main.replaceChildren(...[
-        h('h3', {}, `₹${p.price} for ${p.days} days`), features,
-        p.automatic && h('button', { class: 'btn primary block', onclick: async e => {
-          const button = e.currentTarget; button.disabled = true;
-          const r = await JA.attempt(api('/api/pro/pay', { method: 'POST' }));
-          if (r?.url) location.href = r.url; else button.disabled = false;
-        } }, 'Pay now (unlocks automatically)'),
-        p.qr ? h('img', { class: 'qr', src: JA.fileUrl(p.qr), alt: 'Payment QR code' }) : h('p', { class: 'msg-error' }, 'Payment QR is not uploaded yet.'),
-        p.qr && h('p', { class: 'muted small' }, `Scan and pay ₹${p.price}, then submit the transaction ID below. Pro opens here as soon as the payment is verified.`),
-        upi && h('a', { class: 'btn outline', href: upi }, 'Open UPI app'),
-        p.payment?.status === 'pending' ? h('p', { class: 'tag wait' }, `Checking payment ${p.payment.utr}…`) :
-        h('form', { class: 'stack', onsubmit: async e => {
-          e.preventDefault();
-          if (await JA.attempt(api('/api/pro/claim', { method: 'POST', body: { utr: utr.value } }), 'Submitted for checking')) load();
-        } }, p.payment?.status === 'rejected' && h('p', { class: 'msg-error' }, `Payment ${p.payment.utr} could not be verified.`), utr, h('button', { class: 'btn primary', type: 'submit' }, 'I have paid'))].filter(Boolean));
-    }).catch(e => main.replaceChildren(h('p', { class: 'muted' }, e.message)));
-
-    async function loadAdmin() {
-      if (!me().isAdmin) return;
-      const r = await JA.attempt(api('/api/admin/payments'));
-      if (!r) return;
-      const decide = async (p, approve) => {
-        if (approve && !(await JA.confirmBox('Approve payment', `Did ₹${p.amount} with UTR ${p.utr} reach your bank/UPI app?`, 'Yes, approve'))) return;
-        if (await JA.attempt(api('/api/admin/payments/' + enc(p.id), { method: 'POST', body: { approve } }), approve ? 'Pro unlocked' : 'Rejected')) loadAdmin();
-      };
-      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', 'aria-label': 'Upload QR image', onchange: async () => {
-        const f = file.files[0];
-        if (!f) return;
-        const token = JA.session.token();
-        try {
-          const res = await fetch(JA.config.API_BASE + '/api/admin/qr', { method: 'POST', credentials: 'include', headers: { 'Content-Type': f.type, ...(token && { Authorization: 'Bearer ' + token }) }, body: f });
-          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Upload failed (max 2 MB)');
-          toast('QR saved', 'ok'); load();
-        } catch (e) { toast(e.message, 'error'); }
-      } });
-      adminBox.replaceChildren(h('div', { class: 'card' }, h('h3', {}, 'Admin: your payment QR'), file,
-        h('h3', {}, 'Admin: payments to check'), ...(r.payments.length ? r.payments.map(p => h('div', { class: 'item' },
-          h('span', {}, p.email, h('small', {}, `UTR ${p.utr} · ₹${p.amount} · ${JA.date(p.createdAt)} · ${p.status}`)),
-          p.status === 'pending' && h('span', { class: 'row' }, h('button', { class: 'btn small primary', onclick: () => decide(p, true) }, 'Approve'),
-            h('button', { class: 'btn small ghost', onclick: () => decide(p, false) }, 'Reject')))) : [h('p', { class: 'muted small' }, 'None yet.')])));
-    }
-    load(); loadAdmin();
-    watch(root, ev => { if (ev.type === 'pro') load(); if (ev.type === 'admin-payment') loadAdmin(); });
-    return root;
-  }
-
-  /* ----------------------------- designer themes --------------------------- */
-  const THEMES = [['none', 'Default'], ['sunset', 'Sunset Silk'], ['ocean', 'Deep Ocean'], ['neon', 'Neon City'], ['rose', 'Rose Gold'], ['galaxy', 'Galaxy'],
-    ['forest', 'Emerald Forest'], ['royal', 'Black & Gold'], ['sakura', 'Sakura'], ['aurora', 'Northern Lights'], ['paper', 'Paper Studio']];
-
-  function themePicker() {
-    const grid = h('div', { class: 'themes' });
-    const draw = () => grid.replaceChildren(...THEMES.map(([id, name]) => {
-      const locked = id !== 'none' && !me().pro, on = (me().pro ? JA.state.settings.chatTheme : 'none') === id;
-      return h('button', { class: 'theme' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => {
-        if (locked) { location.hash = '#/pro'; return; }
-        JA.store.saveSettings({ chatTheme: id }); draw();
-      } }, h('span', { class: 'swatch chat-swatch', 'data-chat-theme': id }, h('i'), h('i')), h('strong', {}, name), h('small', {}, locked ? '🔒 Pro' : id === 'none' ? 'Free' : 'Pro'));
+      const f = kind === 'qr' ? await proQr() : kind === 'file' ? await C('files').findOne({ _id: id }) : null;
+      if (!f) fail(404, 'File not found.');
+      const data = Buffer.from(f.data.buffer);
+      sendRange(req, res, { size: data.length, type: f.type, name: f.name || 'file', stream: (a, b) => res.end(data.subarray(a, b + 1)) });
     }));
-    draw();
-    return grid;
+
+    /* Razorpay webhook (optional): unlocks Pro automatically after payment. */
+    app.post('/api/pro/razorpay-webhook', express.raw({ type: '*/*', limit: '200kb' }), h(async (req, res) => {
+      const secret = env.RAZORPAY_WEBHOOK_SECRET;
+      if (!secret) fail(404, 'Not found.');
+      const expected = crypto.createHmac('sha256', secret).update(req.body).digest('hex');
+      if (!safeEqual(str(req.headers['x-razorpay-signature'], 64), expected)) fail(401, 'Bad signature.');
+      const event = JSON.parse(req.body.toString('utf8'));
+      const link = event.payload?.payment_link?.entity;
+      if (event.event === 'payment_link.paid' && link) {
+        // atomic: a repeated webhook cannot add Pro twice
+        const pay = await C('payments').findOneAndUpdate({ linkId: link.id, status: 'created' }, { $set: { status: 'approved', decidedAt: new Date() } });
+        if (pay) await grantPro(pay.userId);
+      }
+      res.json({ ok: true });
+    }));
   }
 
-  /* ------------------------------ password card ---------------------------- */
-  function passwordCard() {
-    const u = me();
-    const current = h('input', { class: 'field', type: 'password', autocomplete: 'current-password', placeholder: 'Current password', 'aria-label': 'Current password' });
-    const next = h('input', { class: 'field', type: 'password', autocomplete: 'new-password', placeholder: 'New password (min 8)', 'aria-label': 'New password' });
-    return h('div', { class: 'card' }, h('h3', {}, 'Password'),
-      h('form', { class: 'stack', onsubmit: async e => {
-        e.preventDefault();
-        if (await JA.attempt(api('/api/password', { method: 'POST', body: { current: current.value, password: next.value } }), 'Password saved')) { u.hasPassword = true; JA.router.render(); }
-      } }, u.hasPassword && current, next, h('div', { class: 'row end' },
-        u.hasPassword && h('button', { class: 'btn small ghost', type: 'button', onclick: async () => {
-          if (await JA.attempt(api('/api/password', { method: 'DELETE' }), 'Password removed')) { u.hasPassword = false; JA.router.render(); }
-        } }, 'Remove password'),
-        h('button', { class: 'btn small primary', type: 'submit' }, u.hasPassword ? 'Change password' : 'Set password'))));
+  async function grantPro(userId) {
+    const u = await C('users').findOne({ _id: userId });
+    if (!u) return;
+    const proUntil = new Date(Math.max(Date.now(), u.proUntil?.getTime() || 0) + PRO_DAYS * DAY);
+    await C('users').updateOne({ _id: userId }, { $set: { proUntil } });
+    await notify(userId, 'system', 'Just AI Pro unlocked', `Active until ${proUntil.toLocaleDateString('en-IN')}.`);
+    emit(userId, { type: 'pro' });
   }
 
-  Object.assign(JA, { routes: { people, stories, pro }, themePicker, passwordCard });
-})();
+  /* ----------------------------- signed-in routes ------------------------- */
+  function privateRoutes(api) {
+    api.get('/events', (req, res) => {
+      res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+      res.flushHeaders();
+      res.write(': connected\n\n');
+      const id = req.user._id;
+      if (!live.has(id)) live.set(id, new Set());
+      if (live.get(id).size >= 6) live.get(id).values().next().value.end();
+      live.get(id).add(res);
+      // ends if the session is logged out from another device
+      const beat = setInterval(async () => {
+        const ok = await C('sessions').findOne({ _id: req.session._id }).catch(() => true);
+        ok ? res.write(': ping\n\n') : res.end();
+      }, 25000);
+      res.on('close', () => {
+        clearInterval(beat);
+        live.get(id)?.delete(res);
+        if (!live.get(id)?.size) live.delete(id);
+      });
+    });
+
+    /* ---------- people ---------- */
+    const person = async req => {
+      const u = await C('users').findOne({ _id: str(req.params.id) });
+      if (!u || u._id === req.user._id) fail(404, 'User not found.');
+      return u;
+    };
+    const blocked = (a, b) => C('blocks').findOne({ $or: [{ _id: a + '|' + b }, { _id: b + '|' + a }] });
+    const pairOf = (a, b) => [a, b].sort().join('|');
+    const dmOut = (me, m) => ({ id: m._id, mine: m.from === me, content: m.content, kind: m.kind, createdAt: m.createdAt, read: m.read,
+      file: m.file && { name: m.file.name, type: m.file.type, size: m.file.size, url: media('file', m.file.id) } });
+
+    api.get('/users/search', h(async (req, res) => {
+      await limit('find:' + req.user._id, 60, MIN, 'Too many searches.');
+      const q = str(req.query.q, 60).trim().toLowerCase().replace(/^@/, '');
+      if (q.length < 3) return res.json({ users: [] });
+      // username prefix, or the exact email; email addresses are never returned
+      const list = await C('users').find({ $or: [{ username: { $regex: '^' + escapeRe(q), $options: 'i' } }, { email: q }] }).limit(20).toArray();
+      res.json({ users: list.filter(u => u._id !== req.user._id).map(card) });
+    }));
+
+    api.get('/dm', h(async (req, res) => {
+      const me = req.user._id;
+      const msgs = await C('dms').find({ $or: [{ from: me }, { to: me }] }).sort({ createdAt: -1 }).limit(2000).toArray();
+      const threads = new Map();
+      for (const m of msgs) {
+        const other = m.from === me ? m.to : m.from;
+        const t = threads.get(other) || { last: m.content || (m.file ? '📎 ' + m.file.name : ''), updatedAt: m.createdAt, unread: 0 };
+        if (m.to === me && !m.read) t.unread++;
+        threads.set(other, t);
+      }
+      const users = await C('users').find({ _id: { $in: [...threads.keys()] } }).toArray();
+      res.json({ threads: users.map(u => ({ user: card(u), ...threads.get(u._id) })).sort((a, b) => b.updatedAt - a.updatedAt) });
+    }));
+
+    api.get('/dm/:id', h(async (req, res) => {
+      const other = await person(req), me = req.user._id;
+      const list = await C('dms').find({ pair: pairOf(me, other._id) }).sort({ createdAt: -1 }).limit(300).toArray();
+      const seen = await C('dms').updateMany({ pair: pairOf(me, other._id), to: me, read: false }, { $set: { read: true } });
+      if (seen.modifiedCount) emit(other._id, { type: 'read', from: me });
+      res.json({ user: card(other), blockedByMe: !!(await C('blocks').findOne({ _id: me + '|' + other._id })), messages: list.reverse().map(m => dmOut(me, m)) });
+    }));
+
+    async function saveDm(from, to, extra) {
+      const m = { _id: uid(), pair: pairOf(from, to), from, to, content: '', read: false, createdAt: new Date(), ...extra };
+      await C('dms').insertOne(m);
+      emit(to, { type: 'dm', from, message: dmOut(to, m) });
+      emit(from, { type: 'dm', from: to, message: dmOut(from, m) });
+      return m;
+    }
+
+    api.post('/dm/:id', h(async (req, res) => {
+      await limit('dm:' + req.user._id, 60, MIN, 'Too many messages.');
+      const other = await person(req);
+      if (await blocked(req.user._id, other._id)) fail(403, 'You cannot message this user.');
+      const content = str(req.body.content, 4000).trim();
+      const f = req.body.fileId ? await C('files').findOne({ _id: str(req.body.fileId), ...own(req) }) : null;
+      if (!content && !f) fail(400, 'Message is empty.');
+      const m = await saveDm(req.user._id, other._id, { content, ...(f && { file: { id: f._id, name: f.name, type: f.type, size: f.size } }) });
+      res.json({ message: dmOut(req.user._id, m) });
+    }));
+
+    api.delete('/dm/message/:id', h(async (req, res) => {
+      const m = await C('dms').findOne({ _id: str(req.params.id), from: req.user._id });
+      if (!m) fail(404, 'Message not found.');
+      await C('dms').deleteOne({ _id: m._id });
+      emit(m.to, { type: 'dm-delete', from: m.from, id: m._id });
+      res.json({ ok: true });
+    }));
+
+    api.post('/dm/:id/block', h(async (req, res) => {
+      const other = await person(req), key = req.user._id + '|' + other._id;
+      if (req.body.block === true) await C('blocks').updateOne({ _id: key }, { $set: { userId: req.user._id, other: other._id } }, { upsert: true });
+      else await C('blocks').deleteOne({ _id: key });
+      res.json({ ok: true });
+    }));
+
+    /* ---------- calls: the server only passes messages; audio/video goes device to device ---------- */
+    api.get('/calls/config', (req, res) => {
+      const iceServers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+      if (env.TURN_URL) iceServers.push({ urls: env.TURN_URL.split(','), username: env.TURN_USERNAME, credential: env.TURN_PASSWORD });
+      res.json({ iceServers });
+    });
+    api.post('/calls/signal', h(async (req, res) => {
+      await limit('signal:' + req.user._id, 600, MIN, 'Too many call signals.');
+      const type = str(req.body.signal, 10);
+      if (!['offer', 'answer', 'ice', 'end'].includes(type)) fail(400, 'Bad signal.');
+      req.params.id = str(req.body.to);
+      const other = await person(req);
+      if (await blocked(req.user._id, other._id)) fail(403, 'You cannot call this user.');
+      const callId = str(req.body.callId, 40), client = str(req.body.client, 40), video = req.body.video === true;
+      if (type === 'offer') {
+        await limit('call:' + req.user._id, 10, MIN, 'Too many calls.');
+        await saveDm(req.user._id, other._id, { kind: 'call', content: video ? '📹 Video call' : '📞 Voice call' });
+      }
+      const delivered = emit(other._id, { type: 'call', signal: type, callId, video, from: card(req.user), client, data: req.body.data ?? null });
+      // answered or declined here: stop ringing on this user's other tabs/devices
+      if (type === 'answer' || type === 'end') emit(req.user._id, { type: 'call', signal: 'taken', callId, client });
+      res.json({ delivered });
+    }));
+
+    /* ---------- stories ---------- */
+    const contacts = async me => {
+      const msgs = await C('dms').find({ $or: [{ from: me }, { to: me }] }, { projection: { from: 1, to: 1 } }).toArray();
+      const ids = new Set(msgs.map(m => (m.from === me ? m.to : m.from)));
+      for (const b of await C('blocks').find({ $or: [{ userId: me }, { other: me }] }).toArray()) ids.delete(b.userId === me ? b.other : b.userId);
+      return [...ids];
+    };
+    const storyOut = s => ({ id: s._id, type: s.type, name: s.name, size: s.size, text: s.text, caption: s.caption, createdAt: s.createdAt, expiresAt: s.expiresAt,
+      url: s.fileId ? media('story', s._id) : '' });
+    const baseStory = req => ({ _id: uid(), userId: req.user._id, createdAt: new Date(), expiresAt: new Date(Date.now() + DAY) });
+    const announce = async me => { for (const id of [me, ...await contacts(me)]) emit(id, { type: 'story' }); };
+
+    api.get('/stories', h(async (req, res) => {
+      const me = req.user._id, ids = [me, ...await contacts(me)];
+      const list = await C('stories').find({ userId: { $in: ids }, expiresAt: { $gt: new Date() } }).sort({ createdAt: 1 }).toArray();
+      const users = await C('users').find({ _id: { $in: [...new Set(list.map(s => s.userId))] } }).toArray();
+      res.json({ people: users.map(u => ({ user: card(u), mine: u._id === me, stories: list.filter(s => s.userId === u._id).map(storyOut) }))
+        .sort((a, b) => b.mine - a.mine) });
+    }));
+
+    api.post('/stories/text', h(async (req, res) => {
+      await limit('story:' + req.user._id, 30, 60 * MIN, 'Too many stories.');
+      const text = str(req.body.text, 700).trim();
+      if (!text) fail(400, 'Write something first.');
+      await C('stories').insertOne({ ...baseStory(req), type: 'text', text, size: 0 });
+      await announce(req.user._id);
+      res.json({ ok: true });
+    }));
+
+    /* The file is streamed into GridFS, so videos bigger than a normal MongoDB document work. */
+    api.post('/stories', h(async (req, res) => {
+      await limit('story:' + req.user._id, 30, 60 * MIN, 'Too many stories.');
+      const type = str(req.headers['content-type'], 100).split(';')[0].trim();
+      if (!/^[\w.+-]+\/[\w.+-]+$/.test(type) || type === 'application/json') fail(400, 'Unknown file type.');
+      if (Number(req.query.duration) > STORY_MAX_SECONDS + 1) fail(413, 'Story can be at most 5 minutes long.');
+      const used = (await C('stories').find({ ...own(req), expiresAt: { $gt: new Date() } }, { projection: { size: 1 } }).toArray()).reduce((n, s) => n + (s.size || 0), 0);
+      const room = Math.min(STORY_MAX, STORY_QUOTA - used);
+      const tooBig = `File is too large (limit ${Math.round(STORY_MAX / 1048576)} MB per story, ${Math.round(STORY_QUOTA / 1048576)} MB in 24 hours).`;
+      if (Number(req.headers['content-length']) > room) fail(413, tooBig);
+      const name = str(req.query.name, 120) || 'story';
+      const upload = bucket().openUploadStream(name);
+      const isMp4 = /mp4|quicktime|m4a|3gpp/.test(type);
+      let size = 0, carry = Buffer.alloc(0), seconds = 0, problem = null;
+      try {
+        for await (const chunk of req) {
+          size += chunk.length;
+          if (size > room) { problem = tooBig; break; }
+          if (isMp4 && !seconds) {   // read the real length from the MP4 "mvhd" box
+            const buf = Buffer.concat([carry, chunk]), i = buf.indexOf('mvhd');
+            if (i >= 0 && buf.length >= i + 36) {
+              const v1 = buf[i + 4] === 1, scale = buf.readUInt32BE(i + (v1 ? 24 : 16));
+              const length = v1 ? Number(buf.readBigUInt64BE(i + 28)) : buf.readUInt32BE(i + 20);
+              if (scale) seconds = length / scale;
+              if (seconds > STORY_MAX_SECONDS + 1) { problem = 'Story can be at most 5 minutes long.'; break; }
+            }
+            carry = buf.subarray(i >= 0 && !seconds ? i : Math.max(0, buf.length - 40));
+          }
+          if (!upload.write(chunk)) await new Promise((ok, no) => { upload.once('drain', ok); upload.once('error', no); });
+        }
+        if (problem || !size) { await upload.abort(); fail(problem ? 413 : 400, problem || 'No file received.'); }
+        await new Promise((ok, no) => upload.end(err => (err ? no(err) : ok())));
+      } catch (e) { if (!upload.done) await upload.abort().catch(() => {}); throw e; }
+      await C('stories').insertOne({ ...baseStory(req), type, name, size, caption: str(req.query.caption, 200), fileId: upload.id });
+      await announce(req.user._id);
+      res.json({ ok: true });
+    }));
+
+    api.delete('/stories/:id', h(async (req, res) => {
+      const s = await C('stories').findOne({ _id: str(req.params.id), ...own(req) });
+      if (!s) fail(404, 'Story not found.');
+      await removeStory(s);
+      await announce(req.user._id);
+      res.json({ ok: true });
+    }));
+
+    /* ---------- Pro ---------- */
+    api.get('/pro', h(async (req, res) => {
+      const qr = await proQr();
+      const last = (await C('payments').find({ ...own(req), method: 'qr' }).sort({ createdAt: -1 }).limit(1).toArray())[0];
+      res.json({ pro: isPro(req.user), proUntil: req.user.proUntil, price: PRO_PRICE, days: PRO_DAYS,
+        qr: qr ? media('qr', 'pro') : '', upiId: env.UPI_ID || '', upiName: env.UPI_NAME || 'Just AI',
+        automatic: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET),
+        payment: last && { status: last.status, utr: last.utr } });
+    }));
+
+    api.post('/pro/claim', h(async (req, res) => {
+      await limit('claim:' + req.user._id, 5, 60 * MIN, 'Too many payment requests.');
+      const utr = str(req.body.utr, 40).replace(/\s/g, '').toUpperCase();
+      if (!/^[A-Z0-9]{8,30}$/.test(utr)) fail(400, 'Enter the UPI transaction ID (UTR) from your payment app.');
+      if (await C('payments').findOne({ utr, status: { $ne: 'rejected' } })) fail(409, 'This transaction ID was already submitted.');
+      await C('payments').insertOne({ _id: uid(), userId: req.user._id, email: req.user.email, method: 'qr', utr, amount: PRO_PRICE, status: 'pending', createdAt: new Date() });
+      for (const a of await C('users').find({ email: { $in: admins } }).toArray()) {
+        await notify(a._id, 'system', 'New Pro payment to check', `${req.user.email} · UTR ${utr} · ₹${PRO_PRICE}`);
+        emit(a._id, { type: 'admin-payment' });
+      }
+      res.json({ ok: true });
+    }));
+
+    api.post('/pro/pay', h(async (req, res) => {
+      const { RAZORPAY_KEY_ID: id, RAZORPAY_KEY_SECRET: secret, RAZORPAY_WEBHOOK_SECRET: hook } = env;
+      if (!id || !secret || !hook) fail(503, 'Automatic payment is not set up.');
+      await limit('paylink:' + req.user._id, 10, 60 * MIN, 'Too many payment requests.');
+      const r = await fetch('https://api.razorpay.com/v1/payment_links', {
+        method: 'POST', signal: AbortSignal.timeout(15000),
+        headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + Buffer.from(id + ':' + secret).toString('base64') },
+        body: JSON.stringify({ amount: PRO_PRICE * 100, currency: 'INR', description: `Just AI Pro (${PRO_DAYS} days)`, customer: { email: req.user.email }, notes: { userId: req.user._id } })
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data.short_url) { console.error('Razorpay', r.status, data); fail(502, 'Could not start the payment. Please try again.'); }
+      await C('payments').insertOne({ _id: uid(), userId: req.user._id, email: req.user.email, method: 'razorpay', linkId: data.id, amount: PRO_PRICE, status: 'created', createdAt: new Date() });
+      res.json({ url: data.short_url });
+    }));
+
+    /* ---------- admin (emails listed in ADMIN_EMAILS) ---------- */
+    const admin = req => isAdmin(req.user) || fail(403, 'Admin only.');
+    api.get('/admin/payments', h(async (req, res) => {
+      admin(req);
+      const list = await C('payments').find({ method: 'qr' }).sort({ createdAt: -1 }).limit(100).toArray();
+      res.json({ payments: list.map(p => ({ id: p._id, email: p.email, utr: p.utr, amount: p.amount, status: p.status, createdAt: p.createdAt })) });
+    }));
+    api.post('/admin/payments/:id', h(async (req, res) => {
+      admin(req);
+      const approve = req.body.approve === true;
+      const p = await C('payments').findOneAndUpdate({ _id: str(req.params.id), status: 'pending' }, { $set: { status: approve ? 'approved' : 'rejected', decidedAt: new Date() } });
+      if (!p) fail(404, 'Payment not found or already handled.');
+      if (approve) await grantPro(p.userId);
+      else { await notify(p.userId, 'system', 'Payment not verified', `UTR ${p.utr} could not be matched. Contact support.`); emit(p.userId, { type: 'pro' }); }
+      res.json({ ok: true });
+    }));
+    api.post('/admin/qr', express.raw({ type: 'image/*', limit: '2mb' }), h(async (req, res) => {
+      admin(req);
+      const type = str(req.headers['content-type'], 40);
+      if (!/^image\/(png|jpeg|webp)$/.test(type) || !req.body?.length) fail(400, 'Upload a PNG or JPG image of your QR code.');
+      await C('config').updateOne({ _id: 'pro' }, { $set: { qr: { data: new Binary(req.body), type, name: 'qr' } } }, { upsert: true });
+      res.json({ ok: true });
+    }));
+  }
+
+  /* ----------------------------- housekeeping ----------------------------- */
+  async function removeStory(s) {
+    await C('stories').deleteOne({ _id: s._id });
+    if (s.fileId) await bucket().delete(s.fileId).catch(() => {});
+  }
+  const sweep = async () => { for (const s of await C('stories').find({ expiresAt: { $lte: new Date() } }).toArray()) await removeStory(s); };
+
+  async function start() {
+    await C('dms').createIndex({ pair: 1, createdAt: -1 });
+    await C('dms').createIndex({ from: 1 });
+    await C('dms').createIndex({ to: 1 });
+    await C('stories').createIndex({ userId: 1 });
+    await C('payments').createIndex({ userId: 1 });
+    const run = () => sweep().catch(e => console.error('Story cleanup:', e.message));
+    run();
+    setInterval(run, 5 * MIN).unref();   // expired stories are hidden at once, files removed within 5 minutes
+  }
+
+  async function removeAccount(userId) {
+    for (const s of await C('stories').find({ userId }).toArray()) await removeStory(s);
+    await C('dms').deleteMany({ $or: [{ from: userId }, { to: userId }] });
+    await C('blocks').deleteMany({ $or: [{ userId }, { other: userId }] });
+    await C('payments').deleteMany({ userId });
+    live.get(userId)?.forEach(res => res.end());
+  }
+
+  return { publicRoutes, privateRoutes, start, removeAccount, avatarUrl, isPro, isAdmin };
+};
