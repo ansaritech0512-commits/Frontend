@@ -421,7 +421,7 @@ JA.endpoints = {
 
   function finish(data, el) {
     if (!data.user) return say(el, 'Server did not return a session, so you are not logged in.');
-    JA.session.cookie = true;
+    if (data.token) JA.session.set(data.token); else JA.session.cookie = true;
     pending.email = ''; pending.expiresAt = 0;
     say(el, 'Verified. Opening your chats…', 'ok');
     setTimeout(() => { location.hash = '#/chats'; }, 600);
