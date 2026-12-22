@@ -2,8 +2,10 @@
 /* Public settings only. NEVER put API keys or secrets in frontend files. */
 window.JA = window.JA || {};
 JA.config = {
-  // '' = same origin (server.js serves this folder)
-  API_BASE: '',
+  // Backend address. Keep https:// in front.
+  // ('' is used automatically when server.js itself serves this page.)
+  API_BASE: location.host === 'mustak-production.up.railway.app' || location.port === '3000'
+    ? '' : 'https://mustak-production.up.railway.app',
   // true = look at the screens without a backend. No login, sample data, nothing is saved.
   // Keep false in production.
   PREVIEW: false,
@@ -85,6 +87,9 @@ JA.endpoints = {
     lang:'M4 6h9M8.5 4v2c0 4-2 7-5 9m3-6c1 3 3 5 6 6m0 5 4-10 4 10m-6.500-3h5', flask:'M10 3h4m-3 0v6l-6 10a1 1 0 0 0 1 2h12a1 1 0 0 0 1-2l-6-10V3',
     palette:'M12 3a9 9 0 0 0 0 18c3 0 0-4 3-4h3a3 3 0 0 0 3-3c0-6-4-11-9-11zM8 9h.01M12 7h.01M16 9h.01M7 14h.01', file:'M6 3h8l4 4v14H6zM14 3v4h4', check:'M5 12l5 5L20 7'
   };
+
+  // uploaded files live on the backend, which may be another domain
+  JA.fileUrl = u => (u && u.startsWith('/api/') ? JA.config.API_BASE + u : u);
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -536,7 +541,7 @@ JA.endpoints = {
 
   const userAvatar = (size = '') => {
     const u = JA.state.user || {};
-    return h('span', { class: 'avatar user ' + size }, /^(https?:|data:image\/|\/)/.test(u.avatar || '') ? h('img', { src: u.avatar, alt: '' }) : (u.name || 'U')[0].toUpperCase());
+    return h('span', { class: 'avatar user ' + size }, /^(https?:|data:image\/|\/)/.test(u.avatar || '') ? h('img', { src: JA.fileUrl(u.avatar), alt: '' }) : (u.name || 'U')[0].toUpperCase());
   };
 
   function newChat(assistantId) {
@@ -677,7 +682,7 @@ JA.endpoints = {
       return b;
     }));
     const files = (msg.files || []).map(f => f.preview || (f.type?.startsWith('image/') && /^(https?:|\/|blob:)/.test(f.url || ''))
-      ? h('img', { class: 'att-img', src: f.preview || f.url, alt: f.name })
+      ? h('img', { class: 'att-img', src: f.preview || JA.fileUrl(f.url), alt: f.name })
       : h('span', { class: 'att' }, icon('file'), f.name));
     const bubble = h('div', { class: 'bubble' }, files,
       mine ? h('div', { class: 'text' }, msg.content) : h('div', { class: 'md', html: JA.markdown(msg.content) }),
