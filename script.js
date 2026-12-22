@@ -335,31 +335,51 @@
   }
 
   /* contact modal */
+  
+        
+  /* ---------- contact modal ---------- */
   function initContact() {
-  const contactForm = document.getElementById("contactForm");
+    const contactForm = $('#contactForm');
+    const contactModal = $('#contactModal');
+    const openContact = $('#openContact');
+    const closeContact = $('#closeContact');
+    const contactMsg = $('#contactMsg');
 
-contactForm.addEventListener("submit", function (e) {
-  e.preventDefault();
+    openContact?.addEventListener('click', () => {
+      show(contactModal, true);
+    });
 
-  const subject = document.getElementById("cSubject").value.trim();
-  const message = document.getElementById("cMessage").value.trim();
+    closeContact?.addEventListener('click', (e) => {
+      e.preventDefault();
+      show(contactModal, false);
+    });
 
-  if (!subject || !message) {
-    alert("Please fill in all fields.");
-    return;
+    contactForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const subject = $('#cSubject').value.trim();
+      const message = $('#cMessage').value.trim();
+
+      if (!subject || !message) {
+        setMsg(contactMsg, 'Please fill in all fields.', 'error');
+        return;
+      }
+
+      const instagramURL = 'https://ig.me/m/aamir.86043';
+
+      setMsg(contactMsg, 'Opening Instagram...', 'ok');
+
+      window.open(instagramURL, '_blank');
+    });
   }
 
-  const text = `Subject: ${subject}\nMessage: ${message}`;
-
-  const instagramURL = "https://ig.me/m/aamir.86043";
-
-  window.open(instagramURL, "_blank");
-});
-
-  /* AI chat */
+  /* ---------- AI chat ---------- */
   function initAi() {
-    const log = $('#chatLog'), form = $('#chatForm'), input = $('#chatInput');
+    const log = $('#chatLog');
+    const form = $('#chatForm');
+    const input = $('#chatInput');
     const history = [];
+
     const add = (text, who) => {
       const b = document.createElement('div');
       b.className = `bubble ${who}`;
@@ -371,160 +391,33 @@ contactForm.addEventListener("submit", function (e) {
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+
       const text = input.value.trim();
       if (!text) return;
+
       input.value = '';
       add(text, 'user');
+
       const thinking = add('Thinking…', 'ai');
+
       try {
-        const data = await api('/ai', { useAuth: true, body: { message: text, history } });
+        const data = await api('/ai', {
+          useAuth: true,
+          body: { message: text, history }
+        });
+
         thinking.textContent = data.reply || '(no reply)';
-        history.push({ role: 'user', content: text }, { role: 'assistant', content: thinking.textContent });
+
+        history.push(
+          { role: 'user', content: text },
+          { role: 'assistant', content: thinking.textContent }
+        );
       } catch (err) {
         thinking.textContent = `⚠️ ${err.message}`;
       }
+
       log.scrollTop = log.scrollHeight;
     });
-  }
-
-  /* live video call: WebSocket signaling + WebRTC mesh */
-  function initCall(me) {
-    const grid = $('#videoGrid'), empty = $('#callEmpty'), controls = $('#callControls');
-    const roomInput = $('#roomInput'), joinBtn = $('#joinBtn'), joinRow = $('#joinRow'), info = $('#roomInfo');
-    const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
-
-    let ws = null, localStream = null, myId = null;
-    const peers = new Map(); // id -> RTCPeerConnection
-
-    $('#randomRoom').addEventListener('click', () => {
-      roomInput.value = 'room-' + Math.random().toString(36).slice(2, 8);
-    });
-
-    function addTile(id, stream, name, isMe = false) {
-      let tile = document.getElementById(`tile-${id}`);
-      if (!tile) {
-        tile = document.createElement('div');
-        tile.id = `tile-${id}`;
-        tile.className = `tile${isMe ? ' me' : ''}`;
-        tile.innerHTML = '<video autoplay playsinline></video><span class="label"></span>';
-        grid.appendChild(tile);
-      }
-      const video = $('video', tile);
-      video.srcObject = stream;
-      video.muted = isMe;
-      $('.label', tile).textContent = isMe ? `${name} (You)` : name;
-    }
-    const removeTile = (id) => document.getElementById(`tile-${id}`)?.remove();
-    const wsSend = (obj) => ws && ws.readyState === 1 && ws.send(JSON.stringify(obj));
-
-    function createPeer(id, name, initiator) {
-      const pc = new RTCPeerConnection(ICE);
-      peers.set(id, pc);
-      localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
-      pc.onicecandidate = (e) => e.candidate && wsSend({ type: 'signal', to: id, data: { candidate: e.candidate } });
-      pc.ontrack = (e) => addTile(id, e.streams[0], name);
-      pc.onconnectionstatechange = () => {
-        if (['failed', 'closed'].includes(pc.connectionState)) dropPeer(id);
-      };
-      if (initiator) {
-        pc.createOffer()
-          .then((offer) => pc.setLocalDescription(offer))
-          .then(() => wsSend({ type: 'signal', to: id, data: { sdp: pc.localDescription } }));
-      }
-      return pc;
-    }
-
-    function dropPeer(id) {
-      peers.get(id)?.close();
-      peers.delete(id);
-      removeTile(id);
-    }
-
-    async function onSignal({ from, name, data }) {
-      let pc = peers.get(from);
-      if (data.sdp) {
-        if (!pc) pc = createPeer(from, name, false);
-        await pc.setRemoteDescription(data.sdp);
-        if (data.sdp.type === 'offer') {
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          wsSend({ type: 'signal', to: from, data: { sdp: pc.localDescription } });
-        }
-      } else if (data.candidate && pc) {
-        try { await pc.addIceCandidate(data.candidate); } catch { /* ignore late candidates */ }
-      }
-    }
-
-    async function join() {
-      const room = roomInput.value.trim();
-      if (!/^[\w-]{3,32}$/.test(room)) return toast('Room code: 3-32 letters, numbers, - or _', 'error');
-      if (!navigator.mediaDevices?.getUserMedia) return toast('Camera is not available. Use HTTPS and a modern browser.', 'error');
-
-      joinBtn.disabled = true;
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      } catch {
-        joinBtn.disabled = false;
-        return toast('Please allow camera and microphone access.', 'error');
-      }
-
-      addTile('me', localStream, me.name, true);
-      show(empty, false);
-      show(controls, true);
-      show(joinRow, false);
-      info.textContent = `Room: ${room} — share this code so others can join.`;
-
-      ws = new WebSocket(`${WS_BASE}/ws?token=${encodeURIComponent(auth.token)}`);
-      ws.onopen = () => wsSend({ type: 'join', room });
-      ws.onmessage = (e) => {
-        const msg = JSON.parse(e.data);
-        if (msg.type === 'joined') {
-          myId = msg.id;
-          msg.peers.forEach((p) => createPeer(p.id, p.name, true));
-        } else if (msg.type === 'peer-joined') {
-          toast(`${msg.name} joined`);
-        } else if (msg.type === 'peer-left') {
-          dropPeer(msg.id);
-        } else if (msg.type === 'signal') {
-          onSignal(msg);
-        } else if (msg.type === 'error') {
-          toast(msg.error, 'error');
-          leave();
-        }
-      };
-      ws.onclose = () => localStream && leave();
-    }
-
-    function leave() {
-      wsSend({ type: 'leave' });
-      ws?.close();
-      ws = null;
-      peers.forEach((pc, id) => dropPeer(id));
-      localStream?.getTracks().forEach((t) => t.stop());
-      localStream = null;
-      grid.innerHTML = '';
-      $('#micBtn').classList.remove('off');
-      $('#camBtn').classList.remove('off');
-      show(empty, true);
-      show(controls, false);
-      show(joinRow, true);
-      joinBtn.disabled = false;
-      info.textContent = 'Share the same room code with friends (up to 6 people). Camera and microphone permission is required.';
-    }
-
-    function toggle(kind, btn) {
-      const track = localStream?.getTracks().find((t) => t.kind === kind);
-      if (!track) return;
-      track.enabled = !track.enabled;
-      btn.classList.toggle('off', !track.enabled);
-    }
-
-    joinBtn.addEventListener('click', join);
-    roomInput.addEventListener('keydown', (e) => e.key === 'Enter' && join());
-    $('#leaveBtn').addEventListener('click', leave);
-    $('#micBtn').addEventListener('click', (e) => toggle('audio', e.currentTarget));
-    $('#camBtn').addEventListener('click', (e) => toggle('video', e.currentTarget));
-    addEventListener('beforeunload', () => ws?.close());
   }
 
   /* ---------- boot ---------- */
