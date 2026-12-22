@@ -1,55 +1,57 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LiveRoom – Login</title>
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body data-page="login">
-  <canvas id="snow"></canvas>
-  <div class="bg"><span></span><span></span><span></span></div>
-
-  <div class="auth-wrap">
-    <div class="card">
-      <div class="logo"><i>🎥</i> LiveRoom</div>
-
-      <!-- Step 1: credentials -->
-      <form id="loginForm" novalidate>
-        <h1>Welcome back</h1>
-        <p class="sub">Log in with your username or email. We will email you a one-time code.</p>
-        <div class="field">
-          <label for="identifier">Username or email</label>
-          <input id="identifier" type="text" autocomplete="username" required />
-        </div>
-        <div class="field">
-          <label for="password">Password</label>
-          <input id="password" type="password" autocomplete="current-password" required />
-          <button class="eye" type="button" data-eye="password">Show</button>
-        </div>
-        <p class="msg" id="loginMsg"></p>
-        <button class="btn" type="submit">Login &amp; send OTP</button>
-        <div class="links">
-          <a href="forgotpass.html">Forgot password?</a>
-          <a href="signup.html">Create account</a>
-        </div>
-      </form>
-
-      <!-- Step 2: OTP -->
-      <form id="otpForm" hidden novalidate>
-        <h1>Enter OTP</h1>
-        <p class="sub" id="otpHint">We sent a 6-digit code to your email.</p>
-        <div class="field">
-          <input id="otp" class="otp-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required />
-        </div>
-        <p class="msg" id="otpMsg"></p>
-        <button class="btn" type="submit">Verify OTP</button>
-        <div class="links"><a href="#" id="backToLogin">← Back</a></div>
-      </form>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LiveRoom – Login</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-page="login">
+    <canvas id="snow">
+    </canvas>
+    <div class="bg">
+      <span></span><span></span><span></span>
     </div>
-  </div>
-
-  <div id="toasts"></div>
-  <script src="script.js"></script>
-</body>
+    <div class="auth-wrap">
+      <div class="card">
+        <div class="logo">
+          <i>🎥</i> LiveRoom
+        </div>
+        <!-- Step 1: credentials -->
+        <form id="loginForm" novalidate>
+          <h1>Welcome back</h1>
+          <p class="sub">Log in with your username or email. We will email you a one-time code.</p>
+          <div class="field">
+            <label for="identifier">Username or email</label> <input id="identifier" type="text" autocomplete="username" required />
+          </div>
+          <div class="field">
+            <label for="password">Password</label> <input id="password" type="password" autocomplete="current-password" required /> <button class="eye" type="button" data-eye="password">Show</button>
+          </div>
+          <p class="msg" id="loginMsg">
+          </p>
+          <button class="btn" type="submit">Login &amp; send OTP</button>
+          <div class="links">
+            <a href="forgotpass.html">Forgot password?</a> <a href="signup.html">Create account</a>
+          </div>
+        </form>
+        <!-- Step 2: OTP -->
+        <form id="otpForm" hidden novalidate>
+          <h1>Enter OTP</h1>
+          <p class="sub" id="otpHint">We sent a 6-digit code to your email.</p>
+          <div class="field">
+            <input id="otp" class="otp-input" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required />
+          </div>
+          <p class="msg" id="otpMsg">
+          </p>
+          <button class="btn" type="submit">Verify OTP</button>
+          <div class="links">
+            <a href="#" id="backToLogin">← Back</a>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div id="toasts">
+    </div>
+    <script src="script.js"></script>
+  </body>
 </html>
