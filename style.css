@@ -243,10 +243,6 @@ th, td { border: 1px solid var(--line); padding: .35rem .65rem; text-align: left
 .auth form { width: 100%; display: flex; flex-direction: column; gap: .5rem; text-align: left; }
 .auth form label { font-size: .85rem; color: var(--muted); }
 .auth form .btn { margin-top: .4rem; }
-.btn.google { width: 100%; background: #fff; color: #111827; }
-.g { color: #4285f4; font-size: 1.3rem; }
-.google-slot { display: flex; justify-content: center; width: 100%; color-scheme: light; }
-.google-slot:empty { display: none; }
 .auth .btn.outline { width: 100%; color: var(--neon); }
 .with-ic { display: flex; align-items: center; gap: .35rem; }
 .or { display: flex; align-items: center; gap: .8rem; width: 100%; color: var(--muted); font-size: .85rem; }
@@ -255,8 +251,6 @@ th, td { border: 1px solid var(--line); padding: .35rem .65rem; text-align: left
 .badge-round .ic { width: 2.3rem; height: 2.3rem; }
 .badge-round.gmail { background: #fff; color: #ea4335; font-weight: 900; font-size: 2rem; }
 .email { font-weight: 600; overflow-wrap: anywhere; }
-.otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(3px, 1.5vw, 9px); width: 100%; }
-.otp-box { width: 100%; min-width: 0; height: 52px; text-align: center; font-size: 1.35rem; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
 .code-input { text-align: center; letter-spacing: .15em; font-size: 1.15rem; }
 .form-status { font-size: .88rem; min-height: 1.2em; }
 .form-status.error { color: #fca5a5; } .form-status.ok { color: #86efac; } .form-status.info { color: var(--muted); }
@@ -344,5 +338,5 @@ mark { background: #facc15; color: #111827; border-radius: 3px; }
   .settings { grid-template-columns: 210px minmax(0, 1fr); }
   .settings-link small { display: none; }
 }
-@media (max-width: 300px) { .dot, .logo.xl { display: none; } .auth { padding: .3rem; } .otp-box { height: 42px; font-size: 1.05rem; padding: 0; } }
+@media (max-width: 300px) { .dot, .logo.xl { display: none; } .auth { padding: .3rem; } }
 
