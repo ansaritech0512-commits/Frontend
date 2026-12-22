@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>LiveRoom – Home</title>
+  <title>LiveRoom</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body data-page="home">
@@ -15,9 +15,10 @@
     <button id="menuBtn" class="icon-btn" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar">
       <span></span><span></span><span></span>
     </button>
-    <div class="logo"><i>🎥</i> LiveRoom</div>
+    <div class="logo"><i>🎓</i> LiveRoom University</div>
     <div class="user" id="userChip"></div>
   </header>
+  <nav class="menubar" aria-label="Sections"><button type="button" data-scroll="top">Home</button><button type="button" data-scroll="admissions">Admissions</button><button type="button" data-scroll="courses">Courses</button><button type="button" data-go="live">Video Class</button><button type="button" data-go="ai">Ask AI</button><button type="button" data-scroll="campus">Campus Life</button><button type="button" data-scroll="placements">Placements</button><button type="button" data-scroll="news">News</button><button type="button" data-contact>Contact</button></nav>
 
   <!-- Left menu (hidden until the menu button is clicked) -->
   <aside id="sidebar" class="sidebar" aria-label="Main menu">
@@ -27,7 +28,7 @@
     <a class="nav" href="developer.html"><b>👨‍💻</b> About Developer</a>
     <a class="nav" href="privacy.html"><b>🔒</b> Privacy Policy</a>
     <button class="nav" id="openContact"><b>✉️</b> Contact Us</button>
-    <a class=nav" href="https://aamir133667.github.io/aamir786/"><b>🦧</b>Resume</a>
+    <a class="nav" href="https://aamir133667.github.io/aamir786/"><b>🦧</b>Resume</a>
     <div class="spacer"></div>
     <button class="nav" id="logoutBtn"><b>🚪</b> Log out</button>
   </aside>
@@ -36,27 +37,13 @@
   <main>
     <!-- HOME -->
     <section id="view-home" class="view">
-      <div class="hero">
-        <h1>Meet anyone, <em>face to face</em></h1>
-        <p>Private live video rooms powered by WebSocket and WebRTC. Drag the ring below to spin it a full 360°.</p>
-        <div class="cta">
-          <button class="btn" data-go="live">📡 Start Live Stream</button>
-          <button class="btn ghost" data-go="ai">🤖 Talk with AI</button>
-        </div>
-      </div>
-
-      <div class="scene" id="scene" aria-label="3D feature ring">
-        <div class="ring" id="ring">
-          <div class="panel"><span class="ico">🎥</span><h3>HD Video</h3><p>Smooth live calls right in your browser.</p></div>
-          <div class="panel"><span class="ico">⚡</span><h3>WebSocket</h3><p>Instant signaling, no lag, no plugins.</p></div>
-          <div class="panel"><span class="ico">🔐</span><h3>Email OTP</h3><p>Every login is approved by a code.</p></div>
-          <div class="panel"><span class="ico">🤖</span><h3>AI Chat</h3><p>Ask anything, any time.</p></div>
-          <div class="panel"><span class="ico">🛡️</span><h3>Private</h3><p>Rate limited and encrypted calls.</p></div>
-          <div class="panel"><span class="ico">📱</span><h3>Any Device</h3><p>Phone, tablet or desktop.</p></div>
-        </div>
-      </div>
-      <p class="drag-tip">Drag to rotate • it keeps turning on its own</p>
-    </section>
+<div class="hero" style="--ph:url('https://loremflickr.com/1400/700/university,campus?lock=11')">
+<h1>LiveRoom University</h1><p>Admissions, classes, live video rooms and campus life in one place.</p>
+<div class="cta"><button class="btn" data-go="live">Join video class</button><button class="btn ghost" data-scroll="admissions">See admissions</button></div></div>
+<p class="notice">Announcement: Admissions for 2027 are opening soon.</p>
+<div class="scene" id="scene" aria-label="3D menu"><div class="ring" id="ring"><button type="button" class="panel" data-scroll="admissions" style="--ph:url('https://loremflickr.com/300/400/university,building?lock=1')"><h3>Admissions</h3></button><button type="button" class="panel" data-scroll="courses" style="--ph:url('https://loremflickr.com/300/400/library?lock=2')"><h3>Courses</h3></button><button type="button" class="panel" data-go="live" style="--ph:url('https://loremflickr.com/300/400/webcam,meeting?lock=3')"><h3>Video Class</h3></button><button type="button" class="panel" data-go="ai" style="--ph:url('https://loremflickr.com/300/400/robot?lock=4')"><h3>Ask AI</h3></button><button type="button" class="panel" data-scroll="campus" style="--ph:url('https://loremflickr.com/300/400/students,campus?lock=5')"><h3>Campus Life</h3></button><button type="button" class="panel" data-scroll="placements" style="--ph:url('https://loremflickr.com/300/400/graduation?lock=6')"><h3>Placements</h3></button><button type="button" class="panel" data-scroll="news" style="--ph:url('https://loremflickr.com/300/400/newspaper?lock=7')"><h3>News</h3></button><button type="button" class="panel" data-contact style="--ph:url('https://loremflickr.com/300/400/office,phone?lock=8')"><h3>Contact</h3></button></div></div>
+<p class="drag-tip">Drag to rotate, tap a card to open it</p>
+<section class="block" id="admissions"><h2>Admissions</h2><div class="cards"><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/students?lock=21" alt="Undergraduate" loading="lazy"><strong>Undergraduate</strong><span>BCA, BBA, B.Sc and B.Tech</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/classroom?lock=22" alt="Postgraduate" loading="lazy"><strong>Postgraduate</strong><span>MCA, MBA and M.Sc</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/writing,form?lock=23" alt="How to apply" loading="lazy"><strong>How to apply</strong><span>Send us a message to start</span></button></div></section><section class="block" id="courses"><h2>Courses</h2><div class="cards"><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/programming?lock=31" alt="Computer Applications" loading="lazy"><strong>Computer Applications</strong><span>Programming, web and databases</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/artificial,intelligence?lock=32" alt="AI and Data" loading="lazy"><strong>AI and Data</strong><span>Python and machine learning</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/business?lock=33" alt="Management" loading="lazy"><strong>Management</strong><span>Business and finance</span></button></div></section><section class="block" id="campus"><h2>Campus life</h2><div class="cards"><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/library?lock=41" alt="Library" loading="lazy"><strong>Library</strong><span>Study halls and e-books</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/sports?lock=42" alt="Sports" loading="lazy"><strong>Sports</strong><span>Grounds and indoor games</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/festival,students?lock=43" alt="Events" loading="lazy"><strong>Events</strong><span>Fests and club activities</span></button></div></section><section class="block" id="placements"><h2>Placements</h2><div class="cards"><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/office?lock=51" alt="Internships" loading="lazy"><strong>Internships</strong><span>Practice with real teams</span></button><button type="button" class="card-u" data-go="live"><img src="https://loremflickr.com/600/400/interview?lock=52" alt="Interview training" loading="lazy"><strong>Interview training</strong><span>Mock rounds on video</span></button><button type="button" class="card-u" data-go="ai"><img src="https://loremflickr.com/600/400/graduation?lock=53" alt="Career help" loading="lazy"><strong>Career help</strong><span>Ask the AI assistant</span></button></div></section><section class="block" id="news"><h2>Latest news</h2><div class="cards"><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/seminar?lock=61" alt="Coding seminar" loading="lazy"><strong>Coding seminar</strong><span>Open to all students</span></button><button type="button" class="card-u" data-contact><img src="https://loremflickr.com/600/400/laboratory?lock=62" alt="New computer lab" loading="lazy"><strong>New computer lab</strong><span>Now available for practice</span></button><button type="button" class="card-u" data-go="live"><img src="https://loremflickr.com/600/400/webinar?lock=63" alt="Online classes" loading="lazy"><strong>Online classes</strong><span>Join with a room code</span></button></div></section></section>
 
     <!-- LIVE STREAM -->
     <section id="view-live" class="view" hidden>
