@@ -8,7 +8,7 @@
    ========================================================= */
 const SOUNDS={
   start:    "https://www.myinstants.com/media/sounds/kyu-re-madarchod-cid.mp3",  // game shuru
-  jump:     "",  // kood
+  jump:     "https://www.myinstants.com/media/sounds/lwda-pakad.mp3",  // kood
   trap:    "https://www.myinstants.com/media/sounds/laude-lag-gaye.mp3",  // wheel aane par
   death:    "https://www.myinstants.com/media/sounds/ma-ka-bhosda-aag.mp3",  // MARNE PAR yahi bajegi
   crack:    "https://www.myinstants.com/media/sounds/lund-pakad-ke-tarazu-ki-tarah-cid.mp3",  // platform tootne par
