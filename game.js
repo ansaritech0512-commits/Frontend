@@ -12,7 +12,7 @@ const SOUNDS={
   trap:    "https://www.myinstants.com/media/sounds/laude-lag-gaye.mp3",  // wheel aane par
   death:    "https://www.myinstants.com/media/sounds/ma-ka-bhosda-aag.mp3",  // MARNE PAR yahi bajegi
   crack:    "",  // platform tootne par
-  door:     "",  // darwaza bhaagne par
+  door:     "https://www.myinstants.com/media/sounds/maa-chud-gai.mp3",  // darwaza bhaagne par
   win:      "",  // level paar
   finalWin: "",  // poora game jeetne par
   music:    ""   // background music (loop)
