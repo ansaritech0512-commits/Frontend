@@ -11,7 +11,7 @@ const SOUNDS={
   jump:     "",  // kood
   trap:    "https://www.myinstants.com/media/sounds/laude-lag-gaye.mp3",  // wheel aane par
   death:    "https://www.myinstants.com/media/sounds/ma-ka-bhosda-aag.mp3",  // MARNE PAR yahi bajegi
-  crack:    "",  // platform tootne par
+  crack:    "https://www.myinstants.com/media/sounds/lund-pakad-ke-tarazu-ki-tarah-cid.mp3",  // platform tootne par
   door:     "https://www.myinstants.com/media/sounds/maa-chud-gai.mp3",  // darwaza bhaagne par
   win:      "",  // level paar
   finalWin: "",  // poora game jeetne par
