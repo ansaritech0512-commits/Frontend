@@ -206,7 +206,7 @@ function sfx(name,fallback){if(muted)return;const c=clips[name];
 function music(){if(clips.music){if(muted)clips.music.pause();else clips.music.play().catch(()=>{});}}
 function say(text){if(muted||!window.speechSynthesis)return;speechSynthesis.cancel();
  const u=new SpeechSynthesisUtterance(text);u.lang='hi-IN';u.rate=1.1;u.pitch=1.2;speechSynthesis.speak(u);}
-const TAUNTS=['थोड़ा सा और था'];
+const TAUNTS=['तेरी मा का भोसडा','लोडा साले','थोड़ा सा और था'];
 
 /* ===== INPUT ===== */
 const inp={left:false,right:false,jump:false};
