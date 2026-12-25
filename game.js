@@ -1,22 +1,16 @@
 /* =========================================================
-   SERVER SETTING
-   ========================================================= */
-const API=location.host==='mustak-production.up.railway.app'||location.port==='3000'
-  ?'':'https://mustak-production.up.railway.app';
-const MAIN_SITE='../index.html'; // jahan login / Pro page hai
-const REQUIRE_PRO=true;          // false = har logged-in user khel sakta hai
-
-/* =========================================================
    AAWAZ KE LINK — yahan apni sound badlo
    Quotes ke andar mp3/wav/ogg ka direct link ya file ka naam
    likho (jaise "jump.mp3", file index.html ke saath rakho).
-   Khali "" chhodoge to game ki apni aawaz bajegi.
+   Khali "" chhodoge to sirf chhoti si beep bajegi.
+   Link ki aawaz ek baar load hokar browser mein save ho jaati hai.
+   File badlo par link wahi ho, to link ke aage ?v=2 laga do.
    ========================================================= */
 const SOUNDS={
   start:    "",  // game shuru
   jump:     "",  // kood
   trap:     "",  // wheel aane par
-  death:    "https://www.myinstants.com/en/instant/ma-ka-bhosda-aag-5304/?utm_source=copy&utm_medium=share",  // marne par
+  death:    "",  // MARNE PAR yahi bajegi
   crack:    "",  // platform tootne par
   door:     "",  // darwaza bhaagne par
   win:      "",  // level paar
@@ -24,6 +18,15 @@ const SOUNDS={
   music:    ""   // background music (loop)
 };
 const VOLUME=1;  // 0 se 1 tak
+
+/* =========================================================
+   SERVER SETTING
+   ========================================================= */
+const API=location.host==='mustak-production.up.railway.app'||location.port==='3000'
+  ?'':'https://mustak-production.up.railway.app';
+const MAIN_SITE='../index.html'; // jahan login / Pro page hai
+const REQUIRE_PRO=true;          // false = har logged-in user khel sakta hai
+
 
 /* ===== GAME CORE: levels + physics (y neeche ki taraf) ===== */
 const W=16,H=18,DT=1/60,GRAV=40,SPEED=6,JUMP=14,PW=.6,PH=.85;
@@ -190,23 +193,46 @@ $('full').onclick=e=>{toggleFull();e.currentTarget.blur();};
 addEventListener('keydown',e=>{if(e.code==='KeyF')toggleFull();});
 
 /* ===== SOUND + VOICE ===== */
-let ac,muted=false;
+let ac=null,muted=false;
+try{ac=new(window.AudioContext||window.webkitAudioContext)();}catch(_){}
 function beep(f,to,dur,type='square',vol=.12){if(muted||!ac)return;
  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;
  o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+dur);
  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);}
-const clips={};
-for(const k in SOUNDS)if(SOUNDS[k]){const a=new Audio(SOUNDS[k]);a.preload='auto';a.volume=VOLUME;clips[k]=a;}
-if(clips.music)clips.music.loop=true;
-/* apna link ho to wahi, warna (ya link fail ho to) default */
-function sfx(name,fallback){if(muted)return;const c=clips[name];
- if(!c||c.error){fallback&&fallback();return;}
- const a=c.cloneNode();a.volume=VOLUME;a.play().catch(()=>fallback&&fallback());}
-function music(){if(clips.music){if(muted)clips.music.pause();else clips.music.play().catch(()=>{});}}
-function say(text){if(muted||!window.speechSynthesis)return;speechSynthesis.cancel();
- const u=new SpeechSynthesisUtterance(text);u.lang='hi-IN';u.rate=1.1;u.pitch=1.2;speechSynthesis.speak(u);}
-const TAUNTS=['तेरी मा का भोसडा','लोडा साले','थोड़ा सा और था'];
+
+const CACHE='kc-sounds-v1';
+const buffers={},elements={},playingNow={};
+/* pehle browser mein dhoondo, na mile to internet se lao aur save karo */
+async function getSound(url){
+ let store=null,res=null;
+ try{store=await caches.open(CACHE);res=await store.match(url);}catch(_){}
+ if(!res){res=await fetch(url);if(!res.ok)throw new Error(res.status);
+  if(store)try{await store.put(url,res.clone());}catch(_){}}
+ return res.arrayBuffer();}
+async function loadSound(name,url){
+ try{const data=await getSound(url);
+  buffers[name]=await new Promise((ok,no)=>ac.decodeAudioData(data,ok,no));
+  if(name==='music'&&playing)music();}
+ catch(e){/* link save nahi ho saka (CORS): seedha link se chalao */
+  const a=new Audio(url);a.preload='auto';a.volume=VOLUME;a.loop=name==='music';elements[name]=a;
+  if(name==='music'&&playing)music();
+  console.warn('Sound save nahi hua:',name,url,e);}}
+for(const name in SOUNDS)if(SOUNDS[name])loadSound(name,SOUNDS[name]);
+
+function stopSound(name){const p=playingNow[name];if(p){try{p.stop();}catch(_){}delete playingNow[name];}
+ const e=elements[name];if(e){e.pause();e.currentTime=0;}}
+function playSound(name){
+ if(buffers[name]){stopSound(name);
+  const src=ac.createBufferSource(),g=ac.createGain();src.buffer=buffers[name];src.loop=name==='music';
+  g.gain.value=VOLUME;src.connect(g).connect(ac.destination);src.start();playingNow[name]=src;return true;}
+ const e=elements[name];
+ if(e&&!e.error){e.currentTime=0;e.play().catch(()=>{});return true;}
+ return false;}
+/* link ho to link wali aawaz, warna beep */
+function sfx(name,fallback){if(muted)return;if(!playSound(name))fallback&&fallback();}
+function music(){if(muted)stopSound('music');else if(!playingNow.music)playSound('music');}
+function hush(){for(const name in SOUNDS)stopSound(name);}
 
 /* ===== INPUT ===== */
 const inp={left:false,right:false,jump:false};
@@ -240,7 +266,7 @@ const KEYS={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp
 addEventListener('keydown',e=>{const k=KEYS[e.code];if(!k)return;e.preventDefault();if(k==='jump'&&e.repeat)return;inp[k]=true;});
 addEventListener('keyup',e=>{const k=KEYS[e.code];if(k&&k!=='jump')inp[k]=false;});
 addEventListener('blur',stopTouch);
-$('mute').onclick=e=>{muted=!muted;e.target.textContent=muted?'🔇':'🔊';if(muted&&window.speechSynthesis)speechSynthesis.cancel();music();e.target.blur();};
+$('mute').onclick=e=>{muted=!muted;e.target.textContent=muted?'🔇':'🔊';if(muted)hush();else music();e.target.blur();};
 
 /* ===== FLOW ===== */
 function screen(title,msg,btn){playing=false;stopTouch();$('title').textContent=title;$('msg').innerHTML=msg;$('go').textContent='▶ '+btn;$('screen').classList.remove('hide');}
@@ -248,17 +274,17 @@ let next=()=>{};
 function begin(){if(!window.THREE||playing)return;
  if(!access){checkUser();return;}$('screen').blur();
  if(canFull&&!isFull()&&matchMedia('(pointer:coarse)').matches)goFull(); /* phone/tablet */
- try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();}catch(_){}
- $('screen').classList.add('hide');next();next=()=>{};stopTouch();playing=true;music();sfx('start',()=>say('चलो, बच के रहना'));}
+ try{ac&&ac.resume();}catch(_){}
+ $('screen').classList.add('hide');next();next=()=>{};stopTouch();playing=true;music();sfx('start');}
 $('screen').onclick=begin;
 $('screen').onkeydown=e=>{if(e.code==='Enter'||e.code==='Space'){e.preventDefault();begin();}};
 function die(){deaths++;deadT=.9;shake=.5;try{localStorage.setItem('kc-save',JSON.stringify({level,deaths}));}catch(_){}$('deaths').textContent='Maut: '+deaths;
- sfx('death',()=>{beep(300,40,.45,'sawtooth',.25);say(TAUNTS[Math.random()*TAUNTS.length|0]);});
+ sfx('death',()=>{beep(300,40,.45,'sawtooth',.25);});
  for(let i=0;i<22;i++){const m=rect(world,0,0,.14,.14,i%3?BLACK:RED,3);m.position.set(state.x,-Math.min(state.y-.4,H-.5),3);
   parts.push({m,vx:(Math.random()-.5)*9,vy:-Math.random()*9});}}
 function win(){const tune=()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,f,.18),i*110));
- if(level<LEVELS.length-1){sfx('win',()=>{tune();say('वाह! अगला लेवल');});screen('PAAR HO GAYE!',`Maut ab tak: ${deaths}`,'AGLA LEVEL');next=()=>{level++;load();};try{localStorage.setItem('kc-save',JSON.stringify({level:level+1,deaths}));}catch(_){}}
- else{sfx('finalWin',()=>{tune();say('कमाल कर दिया! तुम जीत गए');});screen('TUM JEET GAYE!',`Saare level paar. Total maut: ${deaths}`,'PHIR SE');next=()=>{level=0;deaths=0;load();};}}
+ if(level<LEVELS.length-1){sfx('win',()=>{tune();});screen('PAAR HO GAYE!',`Maut ab tak: ${deaths}`,'AGLA LEVEL');next=()=>{level++;load();};try{localStorage.setItem('kc-save',JSON.stringify({level:level+1,deaths}));}catch(_){}}
+ else{sfx('finalWin',()=>{tune();});screen('TUM JEET GAYE!',`Saare level paar. Total maut: ${deaths}`,'PHIR SE');next=()=>{level=0;deaths=0;load();};}}
 
 let last=0,acc=0;
 function loop(t){requestAnimationFrame(loop);
@@ -271,7 +297,7 @@ function loop(t){requestAnimationFrame(loop);
     if(e==='jump')sfx('jump',()=>beep(280,620,.12));
     if(e==='trap')sfx('trap',()=>beep(900,120,.3,'sawtooth'));
     if(e==='crack')sfx('crack',()=>beep(120,60,.2,'triangle',.3));
-    if(e==='run')sfx('door',()=>{beep(400,1200,.35,'sine',.2);say('दरवाज़ा भाग गया!');});}
+    if(e==='run')sfx('door',()=>{beep(400,1200,.35,'sine',.2);});}
    if(state.dead)die();else if(state.won)win();}}
  draw(playing?dt:0);}
 function start(){let d={};try{d=JSON.parse(localStorage.getItem('kc-save'))||{};}catch(_){}
