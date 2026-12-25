@@ -16,7 +16,7 @@ const SOUNDS={
   start:    "",  // game shuru
   jump:     "",  // kood
   trap:     "",  // wheel aane par
-  death:    "",  // marne par
+  death:    "https://www.myinstants.com/en/instant/ma-ka-bhosda-aag-5304/?utm_source=copy&utm_medium=share",  // marne par
   crack:    "",  // platform tootne par
   door:     "",  // darwaza bhaagne par
   win:      "",  // level paar
