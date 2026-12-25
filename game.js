@@ -7,7 +7,7 @@
    File badlo par link wahi ho, to link ke aage ?v=2 laga do.
    ========================================================= */
 const SOUNDS={
-  start:    "",  // game shuru
+  start:    "https://www.myinstants.com/media/sounds/kyu-re-madarchod-cid.mp3",  // game shuru
   jump:     "",  // kood
   trap:     "",  // wheel aane par
   death:    "https://www.myinstants.com/media/sounds/ma-ka-bhosda-aag.mp3",  // MARNE PAR yahi bajegi
