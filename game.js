@@ -9,13 +9,13 @@
 const SOUNDS={
   start:    "https://www.myinstants.com/media/sounds/kyu-re-madarchod-cid.mp3",  // game shuru
   jump:     "https://www.myinstants.com/media/sounds/lwda-pakad.mp3",  // kood
-  trap:    "https://www.myinstants.com/media/sounds/laude-lag-gaye.mp3",  // wheel aane par
+  trap:    "",  // wheel aane par
   death:    "https://www.myinstants.com/media/sounds/ma-ka-bhosda-aag.mp3",  // MARNE PAR yahi bajegi
-  crack:    "https://www.myinstants.com/media/sounds/lund-pakad-ke-tarazu-ki-tarah-cid.mp3",  // platform tootne par
+  crack:    "", //platform tootne par
   door:     "https://www.myinstants.com/media/sounds/maa-chud-gai.mp3",  // darwaza bhaagne par
   win:      "",  // level paar
   finalWin: "",  // poora game jeetne par
-  music:    "lahnga.mp3"   // background music (loop)
+  music:    "lah.mp3"   // background music (loop)
 };
 const VOLUME=1;  // 0 se 1 tak
 
