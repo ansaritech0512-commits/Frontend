@@ -206,7 +206,7 @@ function sfx(name,fallback){if(muted)return;const c=clips[name];
 function music(){if(clips.music){if(muted)clips.music.pause();else clips.music.play().catch(()=>{});}}
 function say(text){if(muted||!window.speechSynthesis)return;speechSynthesis.cancel();
  const u=new SpeechSynthesisUtterance(text);u.lang='hi-IN';u.rate=1.1;u.pitch=1.2;speechSynthesis.speak(u);}
-const TAUNTS=['अरे! फिर से कट गए','इतनी जल्दी? हा हा हा','पहिया बोला, धन्यवाद','ध्यान से खेलो भाई','तुमसे ना हो पाएगा','बस थोड़ा सा और था'];
+const TAUNTS=['थोड़ा सा और था'];
 
 /* ===== INPUT ===== */
 const inp={left:false,right:false,jump:false};
