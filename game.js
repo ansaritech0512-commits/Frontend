@@ -15,7 +15,7 @@ const SOUNDS={
   door:     "https://www.myinstants.com/media/sounds/maa-chud-gai.mp3",  // darwaza bhaagne par
   win:      "",  // level paar
   finalWin: "",  // poora game jeetne par
-  music:    "lahnga.mp3"   // background music (loop)
+  music:    "lahnga.mp"   // background music (loop)
 };
 const VOLUME=1;  // 0 se 1 tak
 
