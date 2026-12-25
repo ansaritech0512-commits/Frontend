@@ -10,7 +10,7 @@ const SOUNDS={
   start:    "",  // game shuru
   jump:     "",  // kood
   trap:     "",  // wheel aane par
-  death:    "https://www.myinstants.com/en/instant/ma-ka-bhosda-aag-5304/?utm_source=copy&utm_medium=share",  // MARNE PAR yahi bajegi
+  death:    "https://www.myinstants.com/media/sounds/ma-ka-bhosda-aag.mp3",  // MARNE PAR yahi bajegi
   crack:    "",  // platform tootne par
   door:     "",  // darwaza bhaagne par
   win:      "",  // level paar
